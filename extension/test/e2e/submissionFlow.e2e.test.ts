@@ -83,20 +83,21 @@ class ArtemisTestClient extends ArtemisTestClientBase {
 
     /** Current servers name the endpoint `student-git-token`, older ones `participation-vcs-access-token` (ls1intum/Artemis#14890). */
     async getVcsAccessToken(participationId: number): Promise<string> {
+        // A 404 means an unknown path or no token yet, so only a 404 moves on to the next attempt.
         const paths = ['student-git-token', 'participation-vcs-access-token'];
-        let response: Response | undefined;
         for (const method of ['GET', 'PUT']) {
             for (const path of paths) {
-                response = await fetch(
+                const response = await fetch(
                     `${this.baseUrl}/api/account/${path}?participationId=${participationId}`,
                     { method, headers: this.getHeaders() },
                 );
                 if (response.ok) {
                     return response.text();
                 }
+                assert.strictEqual(response.status, 404, `getVcsAccessToken (${method} ${path}) failed: ${response.status}`);
             }
         }
-        assert.fail(`getVcsAccessToken failed: ${response?.status}`);
+        assert.fail('getVcsAccessToken: every token endpoint answered 404');
     }
 
     /**
