@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { VsCodeApi } from '@shared/messageContracts';
+import type { ExtensionToWebviewMessage, VsCodeApi } from '@shared/messageContracts';
 
 /** A mock VS Code API whose members are Vitest spies. */
 export function createMockVsCodeApi(overrides?: Partial<VsCodeApi>): VsCodeApi {
@@ -12,15 +12,13 @@ export function createMockVsCodeApi(overrides?: Partial<VsCodeApi>): VsCodeApi {
 	};
 }
 
-/**
- * Dispatches a window message event, the way the extension host reaches the webview.
- *
- * `unknown`, because tests also send messages the contract forbids. A union with
- * `Record<string, unknown>` would not keep them compiling: whether TypeScript checks an
- * object literal against the matching `ExtensionToWebviewMessage` member depends on a
- * size heuristic over that union, so adding a message can turn such calls into errors.
- */
-export function dispatchExtensionMessage(message: unknown): void {
+/** Dispatches a window message event, the way the extension host reaches the webview. */
+export function dispatchExtensionMessage(message: ExtensionToWebviewMessage): void {
+	// The host reports content only for the transcript of the open conversation
+	// (`ConversationState.contentState`), so a snapshot with content but no session never arrives.
+	if (message.type === 'updateIrisState' && message.state.contentState === 'content' && message.state.currentSessionId === undefined) {
+		throw new Error('updateIrisState: contentState "content" needs a currentSessionId');
+	}
 	const messageEvent = new MessageEvent('message', { data: message });
 	window.dispatchEvent(messageEvent);
 }

@@ -34,6 +34,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [makeCourseDetailData({ title: 'Algorithms', id: 1 })],
 		});
 
@@ -48,6 +49,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [makeCourseDetailData({ title: 'Software Engineering', semester: 'WS24/25', id: 2 })],
 		});
 
@@ -65,6 +67,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [makeCourseDetailData({ title: 'Click Me Course', id: 42 })],
 		});
 
@@ -88,6 +91,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [],
 		});
 
@@ -152,6 +156,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [
 				makeCourseDetailData({
 					title: 'Course with Exercises',
@@ -176,6 +181,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [makeCourseDetailData({ id: 1 })],
 		});
 
@@ -190,6 +196,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [
 				makeCourseDetailData({ title: 'Algorithms', id: 1 }),
 				makeCourseDetailData({ title: 'Biology 101', id: 2 }),
@@ -215,6 +222,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [makeCourseDetailData({ id: 1 })],
 		});
 
@@ -229,6 +237,7 @@ describe('CourseListView', () => {
 
 		dispatchExtensionMessage({
 			type: 'courseListInit',
+			coursesUnavailable: false,
 			courses: [makeCourseDetailData({ id: 1 })],
 		});
 

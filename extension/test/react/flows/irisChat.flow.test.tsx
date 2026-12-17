@@ -120,6 +120,8 @@ describe('Iris Chat Flow', () => {
 					navigationInFlight: false,
 					conversations: [],
 					workspaceExerciseId: undefined,
+					detectionState: 'settled',
+					coursesUnavailable: false,
 				},
 			});
 			// And the matching transcript. The host always delivers one once
@@ -280,7 +282,6 @@ describe('Iris Chat Flow', () => {
 			dispatchExtensionMessage({
 				type: 'loadMessages',
 				sessionId: OPEN,
-				artemisSessionId: 42,
 				messages: [
 					{ id: 1, role: 'user', content: 'First question', timestamp: Date.now() - 2000 },
 					{ id: 2, role: 'assistant', content: 'First answer', timestamp: Date.now() - 1500 },
@@ -1161,6 +1162,8 @@ describe('Iris Chat Flow', () => {
 					navigationInFlight: false,
 					conversations: [],
 					workspaceExerciseId: 1,
+					detectionState: 'settled',
+					coursesUnavailable: false,
 				},
 			});
 

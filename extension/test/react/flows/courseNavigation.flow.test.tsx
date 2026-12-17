@@ -38,6 +38,7 @@ describe('Course Navigation Flow', () => {
 
 			dispatchExtensionMessage({
 				type: 'courseListInit',
+				coursesUnavailable: false,
 				courses: [
 					makeCourseDetailData({ id: 1, title: 'Algorithms', semester: 'WS24/25' }),
 					makeCourseDetailData({ id: 2, title: 'Data Structures', semester: 'SS25' }),
@@ -57,6 +58,7 @@ describe('Course Navigation Flow', () => {
 
 			dispatchExtensionMessage({
 				type: 'courseListInit',
+				coursesUnavailable: false,
 				courses: [makeCourseDetailData({ id: 10, title: 'Software Engineering', semester: 'SS25' })],
 			});
 

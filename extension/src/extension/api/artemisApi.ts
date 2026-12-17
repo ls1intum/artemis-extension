@@ -15,6 +15,7 @@ import type {
     ArtemisUser,
     AuthenticationResult,
     BuildLogEntry,
+    GitTokenKind,
     IrisHealthStatus,
     ProfileInfo,
     ProgrammingSubmission,
@@ -61,6 +62,14 @@ import { CONFIG, getUserAgent, resolveServerUrl } from '@extension/utils';
  * has already been dropped from the course overview controller server-side.
  */
 const COURSES_BASE = '/api/course/courses';
+
+/** Token types of current and legacy servers (ls1intum/Artemis#14890). */
+const GIT_TOKEN_KINDS: Partial<Record<string, GitTokenKind>> = {
+    STUDENT: 'student',
+    STAFF: 'staff',
+    PARTICIPATION: 'student',
+    REPOSITORY: 'staff',
+};
 
 export class ArtemisApiService {
     private authManager: AuthManager;
@@ -396,10 +405,27 @@ export class ArtemisApiService {
         return expectArray('build logs', await response.json(), parseBuildLogEntry);
     }
 
+    /**
+     * Artemis renamed the git token endpoints (ls1intum/Artemis#14890). A server from before that
+     * answers the current path with 404, so the call is repeated on the legacy path. On a current
+     * server a 404 means the token is missing, and the legacy path answers 404 as well.
+     */
+    private async makeGitTokenRequest(current: string, legacy: string, options: RequestInit): Promise<Response> {
+        try {
+            return await this.makeRequest(current, options);
+        } catch (err) {
+            if (err instanceof ApiError && err.status === 404) {
+                return await this.makeRequest(legacy, options);
+            }
+            throw err;
+        }
+    }
+
     async getVcsAccessToken(participationId: number): Promise<string> {
-        const response = await this.makeRequest(
+        const response = await this.makeGitTokenRequest(
+            `/api/account/student-git-token?participationId=${participationId}`,
             `/api/account/participation-vcs-access-token?participationId=${participationId}`,
-            { method: 'GET' }
+            { method: 'GET' },
         );
         return response.text();
     }
@@ -411,15 +437,16 @@ export class ArtemisApiService {
      * Artemis' own user settings read the same endpoint.
      */
     async listVcsAccessTokens(): Promise<VcsAccessTokenOverview[]> {
-        const response = await this.makeRequest('/api/programming/vcs-access-tokens');
+        const response = await this.makeGitTokenRequest('/api/programming/git-tokens', '/api/programming/vcs-access-tokens', {});
         const body: unknown = await response.json();
         if (!Array.isArray(body)) { return []; }
         return body.flatMap((entry): VcsAccessTokenOverview[] => {
             const e = entry as { id?: unknown; tokenType?: unknown; exerciseId?: unknown; repositoryUri?: unknown };
-            if (typeof e.id !== 'number' || typeof e.tokenType !== 'string') { return []; }
+            const kind = typeof e.tokenType === 'string' ? GIT_TOKEN_KINDS[e.tokenType] : undefined;
+            if (typeof e.id !== 'number' || kind === undefined) { return []; }
             return [{
                 id: e.id,
-                tokenType: e.tokenType,
+                kind,
                 exerciseId: typeof e.exerciseId === 'number' ? e.exerciseId : undefined,
                 repositoryUri: typeof e.repositoryUri === 'string' ? e.repositoryUri : undefined,
             }];
@@ -430,17 +457,19 @@ export class ArtemisApiService {
      * Revoke one of this account's tokens. Scoped to the current user server-side,
      * so it can only ever affect the caller's own tokens.
      */
-    async revokeVcsAccessToken(tokenId: number, tokenType: 'PARTICIPATION' | 'REPOSITORY'): Promise<void> {
-        await this.makeRequest(
-            `/api/programming/vcs-access-tokens/${tokenId}?tokenType=${tokenType}`,
+    async revokeVcsAccessToken(tokenId: number, kind: GitTokenKind): Promise<void> {
+        await this.makeGitTokenRequest(
+            `/api/programming/git-tokens/${tokenId}?tokenType=${kind === 'student' ? 'STUDENT' : 'STAFF'}`,
+            `/api/programming/vcs-access-tokens/${tokenId}?tokenType=${kind === 'student' ? 'PARTICIPATION' : 'REPOSITORY'}`,
             { method: 'DELETE' },
         );
     }
 
     async createVcsAccessToken(participationId: number): Promise<string> {
-        const response = await this.makeRequest(
+        const response = await this.makeGitTokenRequest(
+            `/api/account/student-git-token?participationId=${participationId}`,
             `/api/account/participation-vcs-access-token?participationId=${participationId}`,
-            { method: 'PUT' }
+            { method: 'PUT' },
         );
         return response.text();
     }
