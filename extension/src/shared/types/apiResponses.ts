@@ -143,6 +143,7 @@ export interface FeedbackSummary {
     credits?: number;
     positive?: boolean;
     type?: string;
+    severity?: string;
     visibility?: string;
     hasLongFeedbackText?: boolean;
     testCase?: { id?: number; testName?: string };

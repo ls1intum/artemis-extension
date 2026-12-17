@@ -354,6 +354,51 @@ suite('Artemis API Service Test Suite', () => {
         assert.strictEqual(feedbacks.length, 1);
     });
 
+    test('requestAiFeedback sends a PUT to the request-feedback endpoint', async () => {
+        let requested = '';
+        let method = '';
+        global.fetch = async (url: any, options: any) => {
+            requested = String(url);
+            method = options?.method;
+            return { ok: true, status: 200, json: async () => ({}) } as any;
+        };
+
+        await apiService.requestAiFeedback(3, 7);
+
+        assert.ok(requested.endsWith('/api/exercise/exercises/3/participations/7/request-feedback'), requested);
+        assert.strictEqual(method, 'PUT');
+    });
+
+    test('requestAiFeedback keeps the errorKey of a rejected request', async () => {
+        global.fetch = async () => ({
+            ok: false,
+            status: 400,
+            statusText: 'Bad Request',
+            text: async () => JSON.stringify({ errorKey: 'maxAthenaResultsReached', message: 'Limit reached' }),
+        } as any);
+
+        await assert.rejects(
+            () => apiService.requestAiFeedback(3, 7),
+            (error: unknown) => error instanceof ApiError
+                && error.status === 400
+                && error.errorKey === 'maxAthenaResultsReached',
+        );
+    });
+
+    test('getLongFeedback returns the plain text body', async () => {
+        let requested = '';
+        global.fetch = async (url: any, options: any) => {
+            requested = String(url);
+            assert.ok(!options?.method || options.method === 'GET');
+            return { ok: true, status: 200, text: async () => 'the long text' } as any;
+        };
+
+        const text = await apiService.getLongFeedback(5);
+
+        assert.ok(requested.endsWith('/api/assessment/feedbacks/5/long-feedback'), requested);
+        assert.strictEqual(text, 'the long text');
+    });
+
     test('should get build logs for specific result', async () => {
         const participationId = 1;
         const resultId = 5;

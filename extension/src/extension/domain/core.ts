@@ -6,6 +6,8 @@ export interface ArtemisFeedback {
     readonly credits?: number;
     readonly type?: 'AUTOMATIC' | 'MANUAL';
     readonly positive?: boolean;
+    readonly severity?: string;
+    readonly hasLongFeedbackText?: boolean;
     readonly testCase?: { id?: number; testName?: string };
 }
 
@@ -23,6 +25,8 @@ export function parseArtemisFeedback(data: unknown): ArtemisFeedback {
         credits: typeof d.credits === 'number' ? d.credits : undefined,
         type: typeof d.type === 'string' ? d.type as 'AUTOMATIC' | 'MANUAL' : undefined,
         positive: typeof d.positive === 'boolean' ? d.positive : undefined,
+        severity: typeof d.severity === 'string' ? d.severity : undefined,
+        hasLongFeedbackText: typeof d.hasLongFeedbackText === 'boolean' ? d.hasLongFeedbackText : undefined,
         testCase: rawTestCase && typeof rawTestCase === 'object' ? {
             id: typeof rawTestCase.id === 'number' ? rawTestCase.id : undefined,
             testName: typeof rawTestCase.testName === 'string' ? rawTestCase.testName : undefined,

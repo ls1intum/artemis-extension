@@ -372,6 +372,21 @@ export class ArtemisApiService {
         return expectArray<FeedbackSummary>(`result details for result ${resultId}`, await response.json());
     }
 
+    async requestAiFeedback(exerciseId: number, participationId: number): Promise<void> {
+        await this.makeRequest(
+            `/api/exercise/exercises/${exerciseId}/participations/${participationId}/request-feedback`,
+            { method: 'PUT' },
+        );
+    }
+
+    async getLongFeedback(feedbackId: number): Promise<string> {
+        const response = await this.makeRequest(
+            `/api/assessment/feedbacks/${feedbackId}/long-feedback`,
+            { method: 'GET' },
+        );
+        return response.text();
+    }
+
     async getBuildLogs(participationId: number, resultId?: number): Promise<BuildLogEntry[]> {
         let endpoint = `/api/programming/participations/${participationId}/buildlogs`;
         if (resultId !== undefined) {
