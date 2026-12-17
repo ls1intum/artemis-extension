@@ -13,7 +13,7 @@ export function createMockVsCodeApi(overrides?: Partial<VsCodeApi>): VsCodeApi {
 }
 
 /** Dispatches a window message event, the way the extension host reaches the webview. */
-export function dispatchExtensionMessage(message: ExtensionToWebviewMessage | Record<string, unknown>): void {
+export function dispatchExtensionMessage(message: ExtensionToWebviewMessage): void {
 	const messageEvent = new MessageEvent('message', { data: message });
 	window.dispatchEvent(messageEvent);
 }

@@ -1,9 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { ExtMsg, IrisRunUiProjection } from '@shared/messageContracts';
+import type { IrisRunUiProjection } from '@shared/messageContracts';
 import type { IrisActivityDTO } from '@shared/types/apiResponses';
 
+import { makeIrisState } from '@test/react/__helpers__/irisState';
 import { selectCanChangeTopic, useChatStore } from '@webview/stores/useChatStore';
 import type { ChatMessage, ReferencedFilesData } from '@webview/views/IrisChat/types';
 
@@ -12,30 +13,6 @@ const makeMessage = (overrides: Partial<ChatMessage> = {}): ChatMessage => ({
 	role: 'user',
 	content: 'Hello, Iris!',
 	timestamp: Date.now(),
-	...overrides,
-});
-
-const makeIrisState = (overrides: Partial<ExtMsg<'updateIrisState'>['state']> = {}): ExtMsg<'updateIrisState'>['state'] => ({
-	exercises: [],
-	courses: [],
-	courseId: undefined,
-	courseTitle: undefined,
-	currentSessionId: undefined,
-	conversationTitle: undefined,
-	displayMessageCount: 0,
-	committedContext: undefined,
-	pendingContext: undefined,
-	contentState: 'unknown',
-	sendInFlight: false,
-	navigationInFlight: false,
-	conversations: [],
-	workspaceExerciseId: undefined,
-	// This suite pins the store's OWN mirroring behaviour, not the
-	// derived cold-start gating IrisChatView computes from it, so no test
-	// here cares which value this carries: 'settled' keeps it out of the
-	// way.
-	detectionState: 'settled',
-	coursesUnavailable: false,
 	...overrides,
 });
 
