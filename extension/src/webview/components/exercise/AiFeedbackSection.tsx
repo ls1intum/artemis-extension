@@ -10,6 +10,9 @@ import { useExerciseDetailStore } from '@webview/stores/useExerciseDetailStore';
 
 import styles from './AiFeedbackSection.module.css';
 
+/** The window Artemis gives an Athena placeholder before it counts as lost. */
+const REQUEST_WINDOW_MS = 5 * 60 * 1000;
+
 const SEVERITY_LABEL: Record<AiFeedbackSeverity, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 
 interface AiFeedbackSectionProps {
@@ -41,18 +44,25 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
         && exercise.course?.athenaFormativeFeedbackEnabled === true
         && request?.unavailable !== true;
 
-    const status = deriveAiFeedbackStatus(results, Date.now());
+    const now = Date.now();
+    const status = deriveAiFeedbackStatus(results, now);
+    const answered = request !== undefined && (results ?? []).some((r) => (r.id ?? 0) > request.baselineResultId);
+    const pendingUntil = request?.pending === true && request.requestedAt !== undefined && !answered
+        ? request.requestedAt + REQUEST_WINDOW_MS
+        : undefined;
+    const pending = pendingUntil !== undefined && now < pendingUntil;
+    const wakeAt = Math.min(pending ? pendingUntil : Infinity, status.runningUntil ?? Infinity);
     const shownResultId = status.latestSuccessful?.id;
     const items = shownResultId === undefined ? undefined : aiFeedbackItems[shownResultId];
     const loadRequested = shownResultId !== undefined && aiFeedbackLoadRequested[shownResultId] === true;
     const repositoryUri = participation.repositoryUri;
 
-    // A running result turns into a timed-out one at its deadline, and no message announces that.
+    // A running result or a pending request turns into a timed-out one at its deadline, and no message announces that.
     useEffect(() => {
-        if (status.runningUntil === undefined) { return; }
-        const timer = setTimeout(rerender, status.runningUntil - Date.now());
+        if (wakeAt === Infinity) { return; }
+        const timer = setTimeout(rerender, wakeAt - Date.now());
         return () => clearTimeout(timer);
-    }, [status.runningUntil]);
+    }, [wakeAt]);
 
     useEffect(() => {
         if (!visible || shownResultId === undefined || items !== undefined || loadRequested) { return; }
@@ -63,8 +73,7 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
     if (!visible || exercise.id === undefined) { return null; }
     const exerciseId = exercise.id;
 
-    const pending = request?.pending === true
-        && !(results ?? []).some((r) => (r.id ?? 0) > request.baselineResultId);
+    const lostRequest = pendingUntil !== undefined && !pending;
     const running = pending || status.state === 'running';
     const dueDatePassed = participation.testRun !== true
         && exercise.dueDate !== undefined
@@ -84,12 +93,12 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
     let stateLine: string | undefined;
     if (!running && status.state === 'failed') {
         stateLine = 'The last request failed. Try again.';
-    } else if (!running && status.state === 'timedOut') {
+    } else if (!running && (status.state === 'timedOut' || lostRequest)) {
         stateLine = 'The last request took too long. Try again.';
     }
 
     const handleRequest = () => {
-        setAiFeedbackRequest(participationId, { pending: true, baselineResultId: status.latest?.id ?? 0 });
+        setAiFeedbackRequest(participationId, { pending: true, baselineResultId: status.latest?.id ?? 0, requestedAt: Date.now() });
         postCommand(vscodeApi, 'requestAiFeedback', { exerciseId, participationId });
     };
 
@@ -121,7 +130,7 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
                 {status.usedRequests} of {AI_FEEDBACK_REQUEST_LIMIT} requests used
             </div>
             {stateLine && <div className={styles.stateLine}>{stateLine}</div>}
-            {request?.error && (
+            {request?.error && !answered && (
                 <div className={styles.error} role="alert">
                     <span>{request.error}</span>
                     {request.settingsPath && (

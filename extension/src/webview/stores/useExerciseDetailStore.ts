@@ -37,6 +37,8 @@ export interface AiFeedbackRequestState {
     pending: boolean;
     /** Id of the newest Athena result when the request was sent; a higher id is this request's answer. */
     baselineResultId: number;
+    /** Epoch ms of the click; a pending request without an answer ends 5 minutes later. */
+    requestedAt?: number;
     error?: string;
     settingsPath?: string;
     unavailable?: boolean;
@@ -67,7 +69,10 @@ interface ExerciseDetailState {
     aiFeedbackRequest: Record<number, AiFeedbackRequestState>;
     /** Keyed by result id. */
     aiFeedbackItems: Record<number, AiFeedbackItem[]>;
-    /** Result ids whose items were asked for; emptied together with `aiFeedbackItems`. */
+    /**
+     * Result ids whose items were asked for. Emptied with `aiFeedbackItems` and on every exercise load,
+     * because the host answers a failed load with nothing and a reload is the student's retry.
+     */
     aiFeedbackLoadRequested: Record<number, true>;
 
     setExerciseData: (data: ExerciseDetailsResponse, hideDeveloperTools: boolean, repoStatus?: RepoStatus) => void;
@@ -151,7 +156,8 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                         data.pendingSubmissionsByParticipationId ?? {},
                     repoStatus: repoStatus ?? (sameExercise ? previous.repoStatus : null),
                     dirtyPagesStatus: null,
-                    ...(sameExercise ? {} : { aiFeedbackRequest: {}, aiFeedbackItems: {}, aiFeedbackLoadRequested: {} }),
+                    aiFeedbackLoadRequested: {},
+                    ...(sameExercise ? {} : { aiFeedbackRequest: {}, aiFeedbackItems: {} }),
                 }, false, 'setExerciseData');
             },
 

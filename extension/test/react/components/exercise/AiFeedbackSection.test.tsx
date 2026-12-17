@@ -121,7 +121,7 @@ describe('AiFeedbackSection', () => {
         });
 
         it('is disabled while a request is pending', () => {
-            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 0 });
+            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 0, requestedAt: NOW });
             renderSection();
             expect(requestButton()).toBeDisabled();
             expect(screen.getByText('Generating AI feedback...')).toBeInTheDocument();
@@ -157,7 +157,7 @@ describe('AiFeedbackSection', () => {
                 results: [athena({ id: 7, successful: true }), athena({ id: 3, successful: false })],
             });
             fireEvent.click(requestButton());
-            expect(useExerciseDetailStore.getState().aiFeedbackRequest[99]).toEqual({ pending: true, baselineResultId: 7 });
+            expect(useExerciseDetailStore.getState().aiFeedbackRequest[99]).toEqual({ pending: true, baselineResultId: 7, requestedAt: NOW });
             expect(commands(vscodeApi, 'requestAiFeedback')).toEqual([{ exerciseId: 42, participationId: 99 }]);
             expect(requestButton()).toBeDisabled();
             expect(screen.getByText('Generating AI feedback...')).toBeInTheDocument();
@@ -177,14 +177,14 @@ describe('AiFeedbackSection', () => {
         });
 
         it('counts as running once the placeholder arrived, whether before or after the accepted reply', () => {
-            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 7 });
+            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 7, requestedAt: NOW });
             renderSection({ results: [athena({ id: 7, successful: true }), athena({ id: 8, completionDate: IN_FIVE_MINUTES })] });
             expect(requestButton()).toBeDisabled();
             expect(screen.getByText('Generating AI feedback...')).toBeInTheDocument();
         });
 
         it('no longer counts as running once a result above the baseline is final', () => {
-            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 7 });
+            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 7, requestedAt: NOW });
             renderSection({ results: [athena({ id: 7, successful: true }), athena({ id: 8, successful: true })] });
             expect(requestButton()).toBeEnabled();
             expect(screen.queryByText('Generating AI feedback...')).not.toBeInTheDocument();
@@ -196,6 +196,29 @@ describe('AiFeedbackSection', () => {
             expect(screen.getByText('Something broke.')).toBeInTheDocument();
             expect(screen.queryByRole('button', { name: 'Open Artemis settings' })).not.toBeInTheDocument();
             expect(requestButton()).toBeEnabled();
+        });
+
+        it('hides the error once a newer Athena result arrived', () => {
+            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: false, baselineResultId: 7, error: 'Something broke.' });
+            renderSection({ results: [athena({ id: 7, successful: true }), athena({ id: 8, successful: true, score: 50 })] });
+            expect(screen.queryByText('Something broke.')).not.toBeInTheDocument();
+            expect(screen.getByText('50 %')).toBeInTheDocument();
+        });
+
+        it('ends a pending request with the timed-out line when no Athena result arrives within 5 minutes', () => {
+            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 7, requestedAt: NOW });
+            renderSection({ results: [athena({ id: 7, successful: true })] });
+            expect(requestButton()).toBeDisabled();
+            act(() => {
+                vi.advanceTimersByTime(5 * 60 * 1000 - 1);
+            });
+            expect(screen.getByText('Generating AI feedback...')).toBeInTheDocument();
+            act(() => {
+                vi.advanceTimersByTime(1);
+            });
+            expect(requestButton()).toBeEnabled();
+            expect(screen.queryByText('Generating AI feedback...')).not.toBeInTheDocument();
+            expect(screen.getByText('The last request took too long. Try again.')).toBeInTheDocument();
         });
 
         it('links to the Artemis settings when the failure names them', () => {
@@ -221,7 +244,7 @@ describe('AiFeedbackSection', () => {
         });
 
         it('hides the old failure while a new request is pending', () => {
-            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 2 });
+            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 2, requestedAt: NOW });
             renderSection({ results: [athena({ id: 2, successful: false })] });
             expect(screen.queryByText('The last request failed. Try again.')).not.toBeInTheDocument();
         });

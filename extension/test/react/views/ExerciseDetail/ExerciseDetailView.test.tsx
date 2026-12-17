@@ -1267,6 +1267,19 @@ describe('ExerciseDetailView', () => {
 			]);
 		});
 
+		it('loads the shown result again when the same exercise reloads after an unanswered load', () => {
+			const data = aiFeedbackData({ 99: [{ id: 11, participationId: 99, assessmentType: 'AUTOMATIC_ATHENA', successful: true }] });
+			const mockApi = renderView(data);
+			expect(payloadsOf(mockApi, 'loadAiFeedback')).toHaveLength(1);
+			act(() => {
+				dispatchExtensionMessage({ type: ExtensionMsg.ExerciseDetailInit, exerciseData: data, hideDeveloperTools: false });
+			});
+			expect(payloadsOf(mockApi, 'loadAiFeedback')).toEqual([
+				{ participationId: 99, resultId: 11, repositoryUri: repoUri },
+				{ participationId: 99, resultId: 11, repositoryUri: repoUri },
+			]);
+		});
+
 		it('keeps the request running on an accepted reply', async () => {
 			const mockApi = renderView(aiFeedbackData());
 			await userEvent.click(screen.getByRole('button', { name: 'Request AI feedback' }));

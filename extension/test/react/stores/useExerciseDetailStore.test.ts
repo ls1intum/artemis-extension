@@ -137,13 +137,13 @@ describe('useExerciseDetailStore', () => {
 			store.markAiFeedbackLoadRequested(5);
 		}
 
-		it('keeps request, items and load guard when the same exercise loads again', () => {
+		it('keeps request and items but empties the load guard when the same exercise loads again', () => {
 			seedAiFeedback();
 			useExerciseDetailStore.getState().setExerciseData(makeExerciseData(), false);
 			const state = useExerciseDetailStore.getState();
 			expect(state.aiFeedbackRequest[10]).toEqual({ pending: true, baselineResultId: 3 });
 			expect(state.aiFeedbackItems[5]).toHaveLength(1);
-			expect(state.aiFeedbackLoadRequested[5]).toBe(true);
+			expect(state.aiFeedbackLoadRequested).toEqual({});
 		});
 
 		it('resets request, items and load guard when a different exercise loads', () => {

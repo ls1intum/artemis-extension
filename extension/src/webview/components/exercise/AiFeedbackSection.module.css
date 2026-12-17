@@ -138,8 +138,8 @@
 }
 
 .high {
-  color: var(--vscode-errorForeground, #f14c4c);
-  background: color-mix(in srgb, var(--vscode-errorForeground, #f14c4c) 18%, transparent);
+  color: var(--vscode-errorForeground, #f48771);
+  background: color-mix(in srgb, var(--vscode-errorForeground, #f48771) 18%, transparent);
 }
 
 .medium {
