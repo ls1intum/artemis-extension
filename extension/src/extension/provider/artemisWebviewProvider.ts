@@ -360,6 +360,7 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
             (msg) => this._broadcaster.broadcast(msg),
             (result) => this._buildDiagnosticsService.handleBuildResult(result),
             (result) => this._onResultForPSRefresh(result),
+            (result) => this._appStateManager.upsertAthenaResult(result),
         );
 
         this._authFlowHandler = new AuthFlowHandler(

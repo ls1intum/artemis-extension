@@ -7,12 +7,17 @@ import type { AiFeedbackSeverity } from '@shared/utils/aiFeedback';
 
 const LABEL = 'Artemis AI feedback';
 const SEVERITY_LABEL: Record<AiFeedbackSeverity, string> = { high: 'High', medium: 'Medium', low: 'Low' };
+/**
+ * Schemes whose paths node `fs` on the extension host reaches. In a remote window (WSL, SSH,
+ * container) the extension host runs on the remote machine and workspace URIs use `vscode-remote`.
+ */
+const FS_SCHEMES: ReadonlySet<string> = new Set(['file', 'vscode-remote']);
 
 /** The AI feedback items of one result as read-only comment threads in the workspace repository. */
 export class AiFeedbackThreads implements vscode.Disposable {
     private readonly _controller = vscode.comments.createCommentController('artemis-ai-feedback', LABEL);
     private _threads = new Map<number, vscode.CommentThread>();
-    /** The repository root of the current threads. */
+    /** Root the current threads were placed under. `reveal` checks against it again, since a file can become a symlink after `show`. */
     private _root: vscode.Uri | undefined;
     /** Bumped by every show and clear, so a show that outlives either creates nothing. */
     private _version = 0;
@@ -82,12 +87,12 @@ export class AiFeedbackThreads implements vscode.Disposable {
 }
 
 /**
- * Lexically, and for a `file` root also after resolving symlinks, since reading a file follows
- * them. A path that cannot be resolved counts as outside.
+ * Lexically and after resolving symlinks, since reading a file follows them. A root whose scheme
+ * node `fs` cannot resolve, or a path that cannot be resolved, counts as outside.
  */
 async function isInside(root: vscode.Uri, uri: vscode.Uri): Promise<boolean> {
+    if (!FS_SCHEMES.has(root.scheme) || uri.scheme !== root.scheme) { return false; }
     if (!uri.path.startsWith(`${root.path.replace(/\/$/, '')}/`)) { return false; }
-    if (root.scheme !== 'file') { return true; }
     try {
         const [realRoot, realTarget] = await Promise.all([fs.promises.realpath(root.fsPath), fs.promises.realpath(uri.fsPath)]);
         const relative = path.relative(realRoot, realTarget);

@@ -5,6 +5,7 @@ import * as sinon from 'sinon';
 import { ExtensionMsg, WebviewCmd, WebviewMsgType } from '@shared/messageContracts';
 
 import { ArtemisApiService } from '@extension/api';
+import type { AppStateManager } from '@extension/controller/appStateManager';
 import type { ResultDTO } from '@extension/domain';
 import { ArtemisWebviewProvider } from '@extension/provider/artemisWebviewProvider';
 import type { BuildErrorCodeLensProvider } from '@extension/provider/buildErrorCodeLensProvider';
@@ -17,7 +18,7 @@ import { VsCodeSensorHub } from '@extension/services/sensing';
 import { StruggleCoordinator } from '@extension/services/struggle/struggleCoordinator';
 import { createProviderRegistry } from '@extension/services/ui/providerRegistry';
 import { ArtemisWebsocketService } from '@extension/services/websocket';
-import type { WebSocketMessageHandler } from '@extension/types';
+import type { ExerciseDetailsResponse, WebSocketMessageHandler } from '@extension/types';
 import { MockExtensionContext } from '@test/unit/mocks/vscodeMocks';
 
 class MockAuthManager extends AuthManager {
@@ -201,6 +202,20 @@ suite('ArtemisWebviewProvider Test Suite', () => {
 
         sinon.assert.calledOnce(panel);
         sinon.assert.calledWith(panel, sinon.match({ type: ExtensionMsg.WebsocketUpdate, updateType: 'athenaResult' }));
+    });
+
+    test('an Athena result lands in the exercise data a fullscreen panel opens with', () => {
+        const appState = (provider as unknown as { _appStateManager: AppStateManager })._appStateManager;
+        appState.showCourseDetail({ course: { id: 1, title: 'Course' } });
+        const exerciseData = { exercise: { id: 5, title: 'Exercise', studentParticipations: [{ id: 42 }] } } as ExerciseDetailsResponse;
+        appState.showExerciseDetail(exerciseData);
+        const result = { id: 7, participation: { id: 42 }, assessmentType: 'AUTOMATIC_ATHENA', successful: true, score: 60 } as unknown as ResultDTO;
+
+        mockWebsocket.handler?.onNewAthenaResult?.(result);
+
+        const athena = appState.currentExerciseData?.athenaResultsByParticipationId?.[42];
+        assert.deepStrictEqual(athena?.map((r) => [r.id, r.score]), [[7, 60]]);
+        assert.strictEqual(exerciseData.athenaResultsByParticipationId?.[42]?.[0]?.id, 7, 'a panel holds this object and rebuilds its init from it');
     });
 });
 

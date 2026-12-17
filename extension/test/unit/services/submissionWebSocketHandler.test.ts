@@ -61,6 +61,18 @@ suite('SubmissionWebSocketHandler', () => {
         sinon.assert.notCalled(onResultReceived);
     });
 
+    test('onNewAthenaResult hands the summary to _onAthenaResult before the broadcast', () => {
+        const order: string[] = [];
+        const broadcast = sandbox.stub().callsFake(() => { order.push('broadcast'); });
+        const onAthenaResult = sandbox.stub().callsFake(() => { order.push('store'); });
+        const handler = new SubmissionWebSocketHandler(sandbox.stub(), broadcast, undefined, undefined, onAthenaResult);
+
+        handler.createHandler().onNewAthenaResult?.({ ...makeResult(), assessmentType: 'AUTOMATIC_ATHENA' } as ResultDTO);
+
+        assert.deepStrictEqual(order, ['store', 'broadcast']);
+        assert.strictEqual(onAthenaResult.firstCall.args[0], broadcast.firstCall.args[0].data);
+    });
+
     test('handleNewSubmission drops nested Athena results and forwards submitted', () => {
         const postMessage = sandbox.stub();
         const handler = new SubmissionWebSocketHandler(postMessage, sandbox.stub());

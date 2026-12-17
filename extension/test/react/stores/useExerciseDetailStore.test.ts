@@ -117,6 +117,16 @@ describe('useExerciseDetailStore', () => {
 		expect(submissionResults).toEqual([build]);
 	});
 
+	it('upsertAthenaResult keeps a final result over a later placeholder', () => {
+		const { result } = renderHook(() => useExerciseDetailStore());
+		act(() => {
+			result.current.setExerciseData(makeExerciseData(), false);
+			result.current.upsertAthenaResult(makeResult({ id: 300, participationId: 10, assessmentType: 'AUTOMATIC_ATHENA', successful: true, score: 55 }));
+			result.current.upsertAthenaResult(makeResult({ id: 300, participationId: 10, assessmentType: 'AUTOMATIC_ATHENA', successful: undefined, score: undefined }));
+		});
+		expect(result.current.exerciseData?.athenaResultsByParticipationId?.[10]?.[0]).toMatchObject({ successful: true, score: 55 });
+	});
+
 	it('upsertAthenaResult ignores a result without participationId', () => {
 		const { result } = renderHook(() => useExerciseDetailStore());
 		act(() => {
@@ -227,6 +237,13 @@ describe('useExerciseDetailStore', () => {
 			const state = useExerciseDetailStore.getState();
 			expect(state.aiFeedbackLoadRequested).toEqual({ 6: true });
 			expect(state.aiFeedbackLoadFailed).toEqual({ 6: true });
+		});
+
+		it('setAiFeedbackItems clears the load failure of that result only', () => {
+			seedAiFeedback();
+			useExerciseDetailStore.getState().markAiFeedbackLoadFailed(6);
+			useExerciseDetailStore.getState().setAiFeedbackItems(5, []);
+			expect(useExerciseDetailStore.getState().aiFeedbackLoadFailed).toEqual({ 6: true });
 		});
 
 		it('clearAiFeedbackItems empties items and load guard and keeps the request state', () => {

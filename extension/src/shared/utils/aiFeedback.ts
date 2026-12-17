@@ -38,6 +38,14 @@ export function deriveAiFeedbackStatus<R extends { id?: number; successful?: boo
     return { state: 'timedOut', usedRequests, latest, latestSuccessful };
 }
 
+/** Replaces the result with the same id or appends it. A placeholder never replaces a final result. */
+export function withAthenaResult<R extends { id?: number; successful?: boolean }>(results: readonly R[], result: R): R[] {
+    const index = results.findIndex((r) => r.id === result.id);
+    if (index < 0) { return [...results, result]; }
+    if (results[index].successful !== undefined && result.successful === undefined) { return [...results]; }
+    return results.map((r, i) => (i === index ? result : r));
+}
+
 /** Lines are 0-based, as in the Artemis feedback reference `file:<path>_line:<start>[-<end>]`. */
 export function parseFeedbackReference(
     reference: string | undefined,

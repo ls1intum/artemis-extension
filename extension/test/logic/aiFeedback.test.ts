@@ -7,6 +7,7 @@ import {
     parseFeedbackReference,
     severityRank,
     sortBySeverity,
+    withAthenaResult,
 } from '@shared/utils/aiFeedback';
 
 const now = Date.parse('2026-12-17T10:00:00Z');
@@ -17,6 +18,18 @@ describe('isAthenaResult', () => {
         expect(isAthenaResult({ assessmentType: 'AUTOMATIC' })).toBe(false);
         expect(isAthenaResult({})).toBe(false);
         expect(isAthenaResult(undefined)).toBe(false);
+    });
+});
+
+describe('withAthenaResult', () => {
+    it('appends a new id and replaces a known one', () => {
+        const added = withAthenaResult<{ id: number; successful?: boolean }>([{ id: 1, successful: true }], { id: 2 });
+        expect(added).toEqual([{ id: 1, successful: true }, { id: 2 }]);
+        expect(withAthenaResult(added, { id: 2, successful: false })).toEqual([{ id: 1, successful: true }, { id: 2, successful: false }]);
+    });
+
+    it('keeps a final result over a later placeholder with the same id', () => {
+        expect(withAthenaResult([{ id: 2, successful: true }], { id: 2 })).toEqual([{ id: 2, successful: true }]);
     });
 });
 

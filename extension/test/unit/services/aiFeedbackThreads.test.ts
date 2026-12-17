@@ -165,6 +165,59 @@ suite('AiFeedbackThreads', () => {
         }
     });
 
+    /** Serves `scheme` URIs from the local disk by their path; reading follows symlinks like any file system. */
+    function serveFromDisk(scheme: string): vscode.Disposable {
+        const unsupported = () => { throw vscode.FileSystemError.NoPermissions(); };
+        const provider: vscode.FileSystemProvider = {
+            onDidChangeFile: new vscode.EventEmitter<vscode.FileChangeEvent[]>().event,
+            watch: () => new vscode.Disposable(() => undefined),
+            stat: (uri) => {
+                const stat = fs.statSync(uri.path);
+                return { type: stat.isDirectory() ? vscode.FileType.Directory : vscode.FileType.File, ctime: 0, mtime: 0, size: stat.size };
+            },
+            readFile: (uri) => fs.readFileSync(uri.path),
+            readDirectory: unsupported,
+            createDirectory: unsupported,
+            writeFile: unsupported,
+            delete: unsupported,
+            rename: unsupported,
+        };
+        return vscode.workspace.registerFileSystemProvider(scheme, provider, { isReadonly: true });
+    }
+
+    test('a vscode-remote root resolves symlinks before it reads', async () => {
+        const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'artemis-ai-feedback-outside-'));
+        const registration = serveFromDisk('vscode-remote');
+        try {
+            fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'secret 0\n');
+            fs.symlinkSync(path.join(outsideDir, 'secret.txt'), path.join(rootDir, 'src', 'link.txt'));
+            const remoteRoot = vscode.Uri.from({ scheme: 'vscode-remote', authority: 'ssh-remote+test', path: rootDir });
+
+            const ids = await threads.show(remoteRoot, [
+                item({ feedbackId: 1, location: { path: 'src/link.txt', startLine: 0, endLine: 0 } }),
+                item({ feedbackId: 2, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } }),
+            ]);
+
+            assert.deepStrictEqual([...ids], [2]);
+        } finally {
+            registration.dispose();
+            fs.rmSync(outsideDir, { recursive: true, force: true });
+        }
+    });
+
+    test('no thread under a root of any other scheme', async () => {
+        const registration = serveFromDisk('artemis-test');
+        try {
+            const otherRoot = vscode.Uri.from({ scheme: 'artemis-test', path: rootDir });
+
+            const ids = await threads.show(otherRoot, [item({ feedbackId: 1, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+
+            assert.strictEqual(ids.size, 0);
+        } finally {
+            registration.dispose();
+        }
+    });
+
     test('no thread for a path with a backslash or a .. segment', async () => {
         const ids = await threads.show(root, [
             item({ feedbackId: 1, location: { path: 'src\\Main.java', startLine: 0, endLine: 0 } }),

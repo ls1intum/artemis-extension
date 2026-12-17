@@ -9,6 +9,7 @@ import type {
     ResultSummary,
     SubmissionSummary,
 } from '@shared/types/apiResponses';
+import { withAthenaResult } from '@shared/utils/aiFeedback';
 
 interface RepoStatus {
     isConnected: boolean;
@@ -268,15 +269,13 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                     return;
                 }
                 const byParticipation = state.exerciseData.athenaResultsByParticipationId ?? {};
-                const current = byParticipation[participationId] ?? [];
-                const index = current.findIndex((r) => r.id === result.id);
-                const next = index >= 0
-                    ? current.map((r, i) => (i === index ? result : r))
-                    : [...current, result];
                 set({
                     exerciseData: {
                         ...state.exerciseData,
-                        athenaResultsByParticipationId: { ...byParticipation, [participationId]: next },
+                        athenaResultsByParticipationId: {
+                            ...byParticipation,
+                            [participationId]: withAthenaResult(byParticipation[participationId] ?? [], result),
+                        },
                     },
                 }, false, 'upsertAthenaResult');
             },
@@ -358,9 +357,10 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
             },
 
             setAiFeedbackItems: (resultId, items) => {
-                set((state) => ({
-                    aiFeedbackItems: { ...state.aiFeedbackItems, [resultId]: items },
-                }), false, 'setAiFeedbackItems');
+                set((state) => {
+                    const { [resultId]: _failed, ...aiFeedbackLoadFailed } = state.aiFeedbackLoadFailed;
+                    return { aiFeedbackItems: { ...state.aiFeedbackItems, [resultId]: items }, aiFeedbackLoadFailed };
+                }, false, 'setAiFeedbackItems');
             },
 
             markAiFeedbackLoadRequested: (resultId) => {

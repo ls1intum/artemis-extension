@@ -22,6 +22,8 @@ export class SubmissionWebSocketHandler {
         private readonly _broadcast: (msg: ExtensionToWebviewMessage) => void,
         private readonly _onBuildResult?: (result: ResultDTO) => void,
         private readonly _onResultReceived?: (result: ResultDTO) => void,
+        /** Runs before the broadcast, so an init built in response already holds the result. */
+        private readonly _onAthenaResult?: (result: ResultSummary) => void,
     ) {}
 
     public createHandler(): WSHandler {
@@ -34,10 +36,12 @@ export class SubmissionWebSocketHandler {
     }
 
     public handleNewAthenaResult(result: ResultDTO): void {
+        const summary = this.toResultSummary(result);
+        this._onAthenaResult?.(summary);
         this._broadcast({
             type: ExtensionMsg.WebsocketUpdate,
             updateType: 'athenaResult',
-            data: this.toResultSummary(result),
+            data: summary,
         });
     }
 
