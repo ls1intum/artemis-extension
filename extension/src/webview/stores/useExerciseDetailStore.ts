@@ -75,8 +75,8 @@ interface ExerciseDetailState {
     /** Result ids whose item load failed. Emptied with `aiFeedbackLoadRequested`. */
     aiFeedbackLoadFailed: Record<number, true>;
     /**
-     * Athena updates that arrived before any exercise data. A panel's init is built after an
-     * awaited workspace detection, so its result can arrive first. Emptied by `setExerciseData`.
+     * Holds Athena updates received while `exerciseData` is null; `setExerciseData` drains it. A
+     * panel builds its init after an awaited workspace detection, so a result can come first.
      */
     pendingAthenaResults: ResultSummary[];
 
