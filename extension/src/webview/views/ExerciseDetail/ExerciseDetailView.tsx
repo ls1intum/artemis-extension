@@ -186,6 +186,9 @@ export function ExerciseDetailView({ vscodeApi }: ExerciseDetailViewProps) {
         if (msg.type === ExtensionMsg.AiFeedbackItems) {
             useExerciseDetailStore.getState().setAiFeedbackItems(msg.resultId, msg.items);
         }
+        if (msg.type === ExtensionMsg.AiFeedbackItemsFailed) {
+            useExerciseDetailStore.getState().markAiFeedbackLoadFailed(msg.resultId);
+        }
         if (msg.type === ExtensionMsg.AiFeedbackWorkspaceChanged) {
             useExerciseDetailStore.getState().clearAiFeedbackItems();
         }

@@ -17,7 +17,8 @@ export function isAthenaResult(result: { assessmentType?: string } | undefined):
 
 /**
  * A result that is neither successful nor failed is an Athena run in flight. Its
- * `completionDate` is the deadline after which Artemis treats the run as lost.
+ * `completionDate` is the deadline after which Artemis treats the run as lost; the run is
+ * still running at the deadline itself.
  */
 export function deriveAiFeedbackStatus<R extends { id?: number; successful?: boolean; completionDate?: string }>(
     results: readonly R[] | undefined,
@@ -31,7 +32,7 @@ export function deriveAiFeedbackStatus<R extends { id?: number; successful?: boo
     if (latest.successful === true) { return { state: 'done', usedRequests, latest, latestSuccessful }; }
     if (latest.successful === false) { return { state: 'failed', usedRequests, latest, latestSuccessful }; }
     const deadline = latest.completionDate ? Date.parse(latest.completionDate) : Number.NaN;
-    if (deadline > now) {
+    if (deadline >= now) {
         return { state: 'running', usedRequests, latest, latestSuccessful, runningUntil: deadline };
     }
     return { state: 'timedOut', usedRequests, latest, latestSuccessful };

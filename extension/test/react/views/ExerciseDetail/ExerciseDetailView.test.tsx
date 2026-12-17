@@ -1280,6 +1280,23 @@ describe('ExerciseDetailView', () => {
 			]);
 		});
 
+		it('shows the loading line, then the failure with a retry that loads the result again', async () => {
+			const mockApi = renderView(aiFeedbackData({ 99: [{ id: 11, participationId: 99, assessmentType: 'AUTOMATIC_ATHENA', successful: true }] }));
+			expect(screen.getByText('Loading AI feedback...')).toBeInTheDocument();
+			act(() => {
+				dispatchExtensionMessage({ type: ExtensionMsg.AiFeedbackItemsFailed, participationId: 99, resultId: 11 });
+			});
+			expect(screen.queryByText('Loading AI feedback...')).not.toBeInTheDocument();
+			expect(screen.getByText('Could not load the AI feedback.')).toBeInTheDocument();
+			await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+			expect(payloadsOf(mockApi, 'loadAiFeedback')).toEqual([
+				{ participationId: 99, resultId: 11, repositoryUri: repoUri },
+				{ participationId: 99, resultId: 11, repositoryUri: repoUri },
+			]);
+			expect(screen.queryByText('Could not load the AI feedback.')).not.toBeInTheDocument();
+			expect(screen.getByText('Loading AI feedback...')).toBeInTheDocument();
+		});
+
 		it('keeps the request running on an accepted reply', async () => {
 			const mockApi = renderView(aiFeedbackData());
 			await userEvent.click(screen.getByRole('button', { name: 'Request AI feedback' }));

@@ -128,6 +128,66 @@ describe('useExerciseDetailStore', () => {
 		expect(result.current.exerciseData?.athenaResultsByParticipationId).toBeUndefined();
 	});
 
+	describe('Athena results on a reload', () => {
+		const athena = (overrides: Partial<ResultSummary>): ResultSummary =>
+			makeResult({ participationId: 10, assessmentType: 'AUTOMATIC_ATHENA', ...overrides });
+		const load = (exerciseId: number, results?: Record<number, ResultSummary[]>): void =>
+			useExerciseDetailStore.getState().setExerciseData(
+				makeExerciseData({ exercise: { id: exerciseId }, athenaResultsByParticipationId: results }),
+				false,
+			);
+		const athenaOf = (participationId: number) =>
+			useExerciseDetailStore.getState().exerciseData?.athenaResultsByParticipationId?.[participationId];
+
+		it('a snapshot older than a live final result keeps the live result', () => {
+			load(1, { 10: [athena({ id: 4, successful: true })] });
+			useExerciseDetailStore.getState().upsertAthenaResult(athena({ id: 5, successful: true, score: 70 }));
+
+			load(1, { 10: [athena({ id: 4, successful: true })] });
+
+			expect(athenaOf(10)?.map((r) => r.id).sort()).toEqual([4, 5]);
+			expect(athenaOf(10)?.find((r) => r.id === 5)?.score).toBe(70);
+		});
+
+		it('a snapshot with the placeholder of a live final result keeps the final one', () => {
+			load(1, { 10: [] });
+			useExerciseDetailStore.getState().upsertAthenaResult(athena({ id: 5, successful: true, score: 70 }));
+
+			load(1, { 10: [athena({ id: 5, successful: undefined, score: undefined })] });
+
+			expect(athenaOf(10)).toHaveLength(1);
+			expect(athenaOf(10)?.[0]).toMatchObject({ id: 5, successful: true, score: 70 });
+		});
+
+		it('a snapshot newer than a live placeholder takes the final result from the snapshot', () => {
+			load(1, { 10: [] });
+			useExerciseDetailStore.getState().upsertAthenaResult(athena({ id: 5, successful: undefined, score: undefined }));
+
+			load(1, { 10: [athena({ id: 5, successful: true, score: 80 })] });
+
+			expect(athenaOf(10)).toHaveLength(1);
+			expect(athenaOf(10)?.[0]).toMatchObject({ id: 5, successful: true, score: 80 });
+		});
+
+		it('keeps a live result of a participation the snapshot does not list', () => {
+			load(1);
+			useExerciseDetailStore.getState().upsertAthenaResult(athena({ id: 5, successful: true }));
+
+			load(1, { 11: [athena({ id: 6, participationId: 11 })] });
+
+			expect(athenaOf(10)?.map((r) => r.id)).toEqual([5]);
+			expect(athenaOf(11)?.map((r) => r.id)).toEqual([6]);
+		});
+
+		it('a different exercise replaces the Athena results', () => {
+			load(1, { 10: [athena({ id: 5, successful: true })] });
+
+			load(2, { 10: [athena({ id: 9, successful: true })] });
+
+			expect(athenaOf(10)?.map((r) => r.id)).toEqual([9]);
+		});
+	});
+
 	describe('AI feedback state', () => {
 		function seedAiFeedback(): void {
 			const store = useExerciseDetailStore.getState();
@@ -135,6 +195,7 @@ describe('useExerciseDetailStore', () => {
 			store.setAiFeedbackRequest(10, { pending: true, baselineResultId: 3 });
 			store.setAiFeedbackItems(5, [{ feedbackId: 1, title: 'T', detail: 'D', hasThread: true }]);
 			store.markAiFeedbackLoadRequested(5);
+			store.markAiFeedbackLoadFailed(5);
 		}
 
 		it('keeps request and items but empties the load guard when the same exercise loads again', () => {
@@ -144,6 +205,7 @@ describe('useExerciseDetailStore', () => {
 			expect(state.aiFeedbackRequest[10]).toEqual({ pending: true, baselineResultId: 3 });
 			expect(state.aiFeedbackItems[5]).toHaveLength(1);
 			expect(state.aiFeedbackLoadRequested).toEqual({});
+			expect(state.aiFeedbackLoadFailed).toEqual({});
 		});
 
 		it('resets request, items and load guard when a different exercise loads', () => {
@@ -153,6 +215,18 @@ describe('useExerciseDetailStore', () => {
 			expect(state.aiFeedbackRequest).toEqual({});
 			expect(state.aiFeedbackItems).toEqual({});
 			expect(state.aiFeedbackLoadRequested).toEqual({});
+			expect(state.aiFeedbackLoadFailed).toEqual({});
+		});
+
+		it('retryAiFeedbackLoad clears the load guard and the failure of that result only', () => {
+			seedAiFeedback();
+			const store = useExerciseDetailStore.getState();
+			store.markAiFeedbackLoadRequested(6);
+			store.markAiFeedbackLoadFailed(6);
+			store.retryAiFeedbackLoad(5);
+			const state = useExerciseDetailStore.getState();
+			expect(state.aiFeedbackLoadRequested).toEqual({ 6: true });
+			expect(state.aiFeedbackLoadFailed).toEqual({ 6: true });
 		});
 
 		it('clearAiFeedbackItems empties items and load guard and keeps the request state', () => {
@@ -161,6 +235,7 @@ describe('useExerciseDetailStore', () => {
 			const state = useExerciseDetailStore.getState();
 			expect(state.aiFeedbackItems).toEqual({});
 			expect(state.aiFeedbackLoadRequested).toEqual({});
+			expect(state.aiFeedbackLoadFailed).toEqual({});
 			expect(state.aiFeedbackRequest[10]).toEqual({ pending: true, baselineResultId: 3 });
 		});
 	});

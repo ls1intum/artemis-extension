@@ -35,6 +35,8 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
     const aiFeedbackLoadRequested = useExerciseDetailStore((s) => s.aiFeedbackLoadRequested);
     const setAiFeedbackRequest = useExerciseDetailStore((s) => s.setAiFeedbackRequest);
     const markAiFeedbackLoadRequested = useExerciseDetailStore((s) => s.markAiFeedbackLoadRequested);
+    const aiFeedbackLoadFailed = useExerciseDetailStore((s) => s.aiFeedbackLoadFailed);
+    const retryAiFeedbackLoad = useExerciseDetailStore((s) => s.retryAiFeedbackLoad);
     const [, rerender] = useReducer((n: number) => n + 1, 0);
     const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set());
 
@@ -51,13 +53,15 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
         ? request.requestedAt + REQUEST_WINDOW_MS
         : undefined;
     const pending = pendingUntil !== undefined && now < pendingUntil;
-    const wakeAt = Math.min(pending ? pendingUntil : Infinity, status.runningUntil ?? Infinity);
+    const wakeAt = Math.min(pending ? pendingUntil : Infinity, (status.runningUntil ?? Infinity) + 1);
     const shownResultId = status.latestSuccessful?.id;
     const items = shownResultId === undefined ? undefined : aiFeedbackItems[shownResultId];
     const loadRequested = shownResultId !== undefined && aiFeedbackLoadRequested[shownResultId] === true;
+    const loadFailed = shownResultId !== undefined && aiFeedbackLoadFailed[shownResultId] === true;
     const repositoryUri = participation.repositoryUri;
 
-    // A running result or a pending request turns into a timed-out one at its deadline, and no message announces that.
+    // A pending request times out at its deadline, a running result (still running at its deadline) 1 ms
+    // after it, and no message announces either.
     useEffect(() => {
         if (wakeAt === Infinity) { return; }
         const timer = setTimeout(rerender, wakeAt - Date.now());
@@ -90,11 +94,12 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
         disabledReason = 'The due date has passed.';
     }
 
+    // A lost request is newer than any result, so it decides the line before an older failure.
     let stateLine: string | undefined;
-    if (!running && status.state === 'failed') {
-        stateLine = 'The last request failed. Try again.';
-    } else if (!running && (status.state === 'timedOut' || lostRequest)) {
+    if (!running && (lostRequest || status.state === 'timedOut')) {
         stateLine = 'The last request took too long. Try again.';
+    } else if (!running && status.state === 'failed') {
+        stateLine = 'The last request failed. Try again.';
     }
 
     const handleRequest = () => {
@@ -154,6 +159,17 @@ export function AiFeedbackSection({ vscodeApi, exercise, participation, results 
                         <div className={styles.ready}>AI feedback ready</div>
                     )}
                     <div className={styles.muted}>This score does not count toward your grade.</div>
+                    {items === undefined && loadRequested && !loadFailed && (
+                        <div className={styles.muted}>Loading AI feedback...</div>
+                    )}
+                    {loadFailed && shownResultId !== undefined && (
+                        <div className={styles.error} role="alert">
+                            <span>Could not load the AI feedback.</span>
+                            <Button variant="link" onClick={() => retryAiFeedbackLoad(shownResultId)}>
+                                Try again
+                            </Button>
+                        </div>
+                    )}
                     {items && items.length > 0 && (
                         <ul className={styles.items}>
                             {items.map((item) => (

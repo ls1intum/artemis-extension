@@ -47,6 +47,12 @@ describe('deriveAiFeedbackStatus', () => {
         expect(status.runningUntil).toBeUndefined();
     });
 
+    it('is still running at exactly its deadline', () => {
+        const status = deriveAiFeedbackStatus([{ id: 2, completionDate: new Date(now).toISOString() }], now);
+        expect(status.state).toBe('running');
+        expect(status.runningUntil).toBe(now);
+    });
+
     it('is timedOut when the pending result has no completionDate', () => {
         expect(deriveAiFeedbackStatus([{ id: 1, successful: true }, { id: 2 }], now).state).toBe('timedOut');
     });

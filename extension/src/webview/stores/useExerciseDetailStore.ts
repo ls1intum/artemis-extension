@@ -69,11 +69,10 @@ interface ExerciseDetailState {
     aiFeedbackRequest: Record<number, AiFeedbackRequestState>;
     /** Keyed by result id. */
     aiFeedbackItems: Record<number, AiFeedbackItem[]>;
-    /**
-     * Result ids whose items were asked for. Emptied with `aiFeedbackItems` and on every exercise load,
-     * because the host answers a failed load with nothing and a reload is the student's retry.
-     */
+    /** Result ids whose items were asked for. Emptied with `aiFeedbackItems` and on every exercise load, so a reload asks again. */
     aiFeedbackLoadRequested: Record<number, true>;
+    /** Result ids whose item load failed. Emptied with `aiFeedbackLoadRequested`. */
+    aiFeedbackLoadFailed: Record<number, true>;
 
     setExerciseData: (data: ExerciseDetailsResponse, hideDeveloperTools: boolean, repoStatus?: RepoStatus) => void;
     setError: (error: string | null) => void;
@@ -91,7 +90,32 @@ interface ExerciseDetailState {
     setAiFeedbackRequest: (participationId: number, value: AiFeedbackRequestState) => void;
     setAiFeedbackItems: (resultId: number, items: AiFeedbackItem[]) => void;
     markAiFeedbackLoadRequested: (resultId: number) => void;
+    markAiFeedbackLoadFailed: (resultId: number) => void;
+    retryAiFeedbackLoad: (resultId: number) => void;
     clearAiFeedbackItems: () => void;
+}
+
+/**
+ * A snapshot fetched before a websocket Athena result arrived lacks that result, or holds only its
+ * placeholder. Per participation the results are the union by id, and for an id in both the final
+ * result (with `successful` set) wins over a placeholder; otherwise the snapshot's entry wins.
+ */
+function withLiveAthenaResults(data: ExerciseDetailsResponse, previous: ExerciseDetailsResponse | null): ExerciseDetailsResponse {
+    const live = previous?.athenaResultsByParticipationId;
+    if (!live) { return data; }
+    const merged: Record<number, ResultSummary[]> = { ...data.athenaResultsByParticipationId };
+    for (const [key, current] of Object.entries(live)) {
+        const participationId = Number(key);
+        const snapshot = merged[participationId] ?? [];
+        const currentById = new Map(current.map((r) => [r.id, r]));
+        const fromSnapshot = snapshot.map((r) => {
+            const mine = currentById.get(r.id);
+            return mine && mine.successful !== undefined && r.successful === undefined ? mine : r;
+        });
+        const snapshotIds = new Set(snapshot.map((r) => r.id));
+        merged[participationId] = [...fromSnapshot, ...current.filter((r) => r.id !== undefined && !snapshotIds.has(r.id))];
+    }
+    return { ...data, athenaResultsByParticipationId: merged };
 }
 
 function findParticipationForResult(
@@ -128,6 +152,7 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
             aiFeedbackRequest: {},
             aiFeedbackItems: {},
             aiFeedbackLoadRequested: {},
+            aiFeedbackLoadFailed: {},
 
             setExerciseData: (data, hideDeveloperTools, repoStatus) => {
                 // An init that carries no status is saying nothing about the workspace, not saying
@@ -141,7 +166,7 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                 const sameExercise = previous.exerciseData?.exercise?.id === undefined
                     || previous.exerciseData.exercise.id === data.exercise?.id;
                 set({
-                    exerciseData: data,
+                    exerciseData: sameExercise ? withLiveAthenaResults(data, previous.exerciseData) : data,
                     hideDeveloperTools,
                     isLoading: false,
                     error: null,
@@ -157,6 +182,7 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                     repoStatus: repoStatus ?? (sameExercise ? previous.repoStatus : null),
                     dirtyPagesStatus: null,
                     aiFeedbackLoadRequested: {},
+                    aiFeedbackLoadFailed: {},
                     ...(sameExercise ? {} : { aiFeedbackRequest: {}, aiFeedbackItems: {} }),
                 }, false, 'setExerciseData');
             },
@@ -343,8 +369,22 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                 }), false, 'markAiFeedbackLoadRequested');
             },
 
+            markAiFeedbackLoadFailed: (resultId) => {
+                set((state) => ({
+                    aiFeedbackLoadFailed: { ...state.aiFeedbackLoadFailed, [resultId]: true },
+                }), false, 'markAiFeedbackLoadFailed');
+            },
+
+            retryAiFeedbackLoad: (resultId) => {
+                set((state) => {
+                    const { [resultId]: _requested, ...aiFeedbackLoadRequested } = state.aiFeedbackLoadRequested;
+                    const { [resultId]: _failed, ...aiFeedbackLoadFailed } = state.aiFeedbackLoadFailed;
+                    return { aiFeedbackLoadRequested, aiFeedbackLoadFailed };
+                }, false, 'retryAiFeedbackLoad');
+            },
+
             clearAiFeedbackItems: () => {
-                set({ aiFeedbackItems: {}, aiFeedbackLoadRequested: {} }, false, 'clearAiFeedbackItems');
+                set({ aiFeedbackItems: {}, aiFeedbackLoadRequested: {}, aiFeedbackLoadFailed: {} }, false, 'clearAiFeedbackItems');
             },
         }),
         {

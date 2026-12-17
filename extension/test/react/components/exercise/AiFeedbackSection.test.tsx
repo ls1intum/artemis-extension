@@ -243,6 +243,13 @@ describe('AiFeedbackSection', () => {
             expect(requestButton()).toBeEnabled();
         });
 
+        it('reports a lost request as too long even after an older failed result', () => {
+            useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 2, requestedAt: NOW - 5 * 60 * 1000 });
+            renderSection({ results: [athena({ id: 2, successful: false })] });
+            expect(screen.getByText('The last request took too long. Try again.')).toBeInTheDocument();
+            expect(screen.queryByText('The last request failed. Try again.')).not.toBeInTheDocument();
+        });
+
         it('hides the old failure while a new request is pending', () => {
             useExerciseDetailStore.getState().setAiFeedbackRequest(99, { pending: true, baselineResultId: 2, requestedAt: NOW });
             renderSection({ results: [athena({ id: 2, successful: false })] });
@@ -254,6 +261,10 @@ describe('AiFeedbackSection', () => {
             expect(screen.getByText('Generating AI feedback...')).toBeInTheDocument();
             act(() => {
                 vi.advanceTimersByTime(5 * 60 * 1000);
+            });
+            expect(screen.getByText('Generating AI feedback...')).toBeInTheDocument();
+            act(() => {
+                vi.advanceTimersByTime(1);
             });
             expect(screen.queryByText('Generating AI feedback...')).not.toBeInTheDocument();
             expect(screen.getByText('The last request took too long. Try again.')).toBeInTheDocument();
@@ -299,6 +310,40 @@ describe('AiFeedbackSection', () => {
             expect(commands(vscodeApi, 'loadAiFeedback')).toEqual([
                 { participationId: 99, resultId: 5, repositoryUri: 'https://git.example.com/repo' },
             ]);
+        });
+
+        it('says the items are loading while the load is unanswered', () => {
+            renderSection({ results: [athena({ id: 5, successful: true })] });
+            expect(screen.getByText('Loading AI feedback...')).toBeInTheDocument();
+            act(() => {
+                useExerciseDetailStore.getState().setAiFeedbackItems(5, []);
+            });
+            expect(screen.queryByText('Loading AI feedback...')).not.toBeInTheDocument();
+        });
+
+        it('reports a failed load and loads again on Try again', () => {
+            const { vscodeApi } = renderSection({ results: [athena({ id: 5, successful: true })] });
+            act(() => {
+                useExerciseDetailStore.getState().markAiFeedbackLoadFailed(5);
+            });
+            expect(screen.getByText('Could not load the AI feedback.')).toBeInTheDocument();
+            expect(screen.queryByText('Loading AI feedback...')).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+            expect(commands(vscodeApi, 'loadAiFeedback')).toEqual([
+                { participationId: 99, resultId: 5, repositoryUri: 'https://git.example.com/repo' },
+                { participationId: 99, resultId: 5, repositoryUri: 'https://git.example.com/repo' },
+            ]);
+            expect(screen.queryByText('Could not load the AI feedback.')).not.toBeInTheDocument();
+            expect(screen.getByText('Loading AI feedback...')).toBeInTheDocument();
+        });
+
+        it('ignores a failed load of another result', () => {
+            renderSection({ results: [athena({ id: 5, successful: true })] });
+            act(() => {
+                useExerciseDetailStore.getState().markAiFeedbackLoadFailed(4);
+            });
+            expect(screen.queryByText('Could not load the AI feedback.')).not.toBeInTheDocument();
+            expect(screen.getByText('Loading AI feedback...')).toBeInTheDocument();
         });
 
         it('does not load items that are cached', () => {
