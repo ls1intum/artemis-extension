@@ -4,12 +4,15 @@ All notable changes to the Artemis VS Code extension will be documented in this 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-17
+
 ### Added
 
 - **Request AI feedback from the exercise view.** If your course has AI feedback turned on, the exercise view has an AI feedback section. Request feedback on your submitted code, see how many of your 10 requests you have used, and read the AI score and the hints ordered by severity. Hints that point to a line appear as comments at that code when the exercise repository is open in the editor. The AI score does not count toward your grade.
 
 ### Fixed
 
+- **Cloning works with newer Artemis servers.** Artemis renamed the endpoints for repository access tokens, and on a server with the new names cloning failed with "Failed to obtain VCS access token". The extension now uses the new endpoints and falls back to the old ones, so it works with both.
 - **AI feedback requested in Artemis no longer replaces your build result.** The extension showed an AI feedback result as your latest build, so the score, the test results and the build error markers changed.
 
 ## [1.2.9] - 2026-11-21
