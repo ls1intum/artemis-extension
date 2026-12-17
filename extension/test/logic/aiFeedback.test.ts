@@ -47,6 +47,10 @@ describe('deriveAiFeedbackStatus', () => {
         expect(status.runningUntil).toBeUndefined();
     });
 
+    it('is timedOut when the pending result has no completionDate', () => {
+        expect(deriveAiFeedbackStatus([{ id: 1, successful: true }, { id: 2 }], now).state).toBe('timedOut');
+    });
+
     it('is failed when the newest result is unsuccessful', () => {
         const status = deriveAiFeedbackStatus(
             [{ id: 1, successful: true }, { id: 3, successful: false }],
@@ -97,6 +101,11 @@ describe('aiFeedbackTitle', () => {
         expect(aiFeedbackTitle('NonGradedFeedbackSuggestion: The swap loses a value')).toBe('The swap loses a value');
         expect(aiFeedbackTitle('Plain')).toBe('Plain');
         expect(aiFeedbackTitle(undefined)).toBe('');
+    });
+
+    it('trims the whole title', () => {
+        expect(aiFeedbackTitle('Plain ')).toBe('Plain');
+        expect(aiFeedbackTitle('NonGradedFeedbackSuggestion: X  ')).toBe('X');
     });
 });
 

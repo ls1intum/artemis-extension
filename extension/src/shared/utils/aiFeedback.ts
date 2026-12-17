@@ -53,7 +53,7 @@ export function parseFeedbackReference(
 }
 
 export function aiFeedbackTitle(text: string | undefined): string {
-    return (text ?? '').replace(SUGGESTION_PREFIX, '');
+    return (text ?? '').replace(SUGGESTION_PREFIX, '').trim();
 }
 
 export function severityRank(severity: string | undefined): number {
