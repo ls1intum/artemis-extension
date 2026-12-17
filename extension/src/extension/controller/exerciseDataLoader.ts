@@ -77,7 +77,8 @@ export async function fetchAndEnrichExerciseDetails(
         for (const submission of participation.submissions ?? []) {
             const buildResults = (submission.results ?? []).filter((result) => {
                 if (!isAthenaResult(result)) { return true; }
-                athenaResults.push({ ...result, participationId });
+                const { feedbacks: _feedbacks, ...withoutFeedbacks } = result;
+                athenaResults.push({ ...withoutFeedbacks, participationId });
                 return false;
             });
             if (submission.results) { submission.results = buildResults; }
@@ -122,6 +123,11 @@ export async function fetchAndEnrichExerciseDetails(
                         );
                         if (fatal) { fatalErrors.push(fatal); }
                     }
+                } else {
+                    logger.warn(
+                        `Latest result for participation ${participationId} is an AI feedback run and no build result is displayed; skipping feedbacks`,
+                        LogCategory.API,
+                    );
                 }
             } else if (resultWithFeedbacks?.feedbacks?.length) {
                 // Same endpoint as the Artemis webapp: one call returns the

@@ -401,14 +401,14 @@ suite('fetchAndEnrichExerciseDetails — latest-result feedback attachment', () 
     });
 });
 
-suite('fetchAndEnrichExerciseDetails — Athena results', () => {
+suite('fetchAndEnrichExerciseDetails, Athena results', () => {
     const withAthena: StubParticipation[] = [{
         id: 5001,
         submissions: [{
             id: 1,
             results: [
                 { id: 10, assessmentType: 'AUTOMATIC' },
-                { id: 11, assessmentType: 'AUTOMATIC_ATHENA', successful: true },
+                { id: 11, assessmentType: 'AUTOMATIC_ATHENA', successful: true, feedbacks: [{ id: 99 }] },
             ],
         }],
     }];
@@ -429,6 +429,7 @@ suite('fetchAndEnrichExerciseDetails — Athena results', () => {
         assert.strictEqual(athena?.length, 1);
         assert.strictEqual(athena[0].id, 11);
         assert.strictEqual(athena[0].participationId, 5001);
+        assert.strictEqual(athena[0].feedbacks, undefined, 'Athena results are stored without feedbacks');
     });
 
     test('loads the build feedbacks with getResultDetails when the latest result is an Athena result', async () => {
@@ -446,7 +447,10 @@ suite('fetchAndEnrichExerciseDetails — Athena results', () => {
         assert.deepStrictEqual(stub.detailCalls, [[5001, 10]]);
         const results = submissionResults(data);
         assert.deepStrictEqual(results.find(r => r.id === 10)?.feedbacks, buildFeedbacks);
-        assert.strictEqual(JSON.stringify(data).includes('"athena"'), false, 'Athena feedbacks are attached nowhere');
+        assert.ok(
+            results.every(r => !(r.feedbacks as Array<{ id?: number }> | undefined)?.some(f => f.id === 99)),
+            'Athena feedbacks are attached to no build result',
+        );
     });
 
     test('a failed getResultDetails is non-fatal', async () => {
