@@ -49,7 +49,7 @@ suite('SubmissionSetupCommands.renewArtemisAccess', () => {
         const getVcsAccessToken = sandbox.stub().resolves(TOKEN);
         const getOrCreateVcsAccessToken = overrides.createVcsAccessToken ?? sandbox.stub().resolves(TOKEN);
         const listVcsAccessTokens = overrides.listVcsAccessTokens ?? sandbox.stub().resolves([
-            { id: 7, tokenType: 'PARTICIPATION', exerciseId: 3, repositoryUri: REPO_URL },
+            { id: 7, kind: 'student', exerciseId: 3, repositoryUri: REPO_URL },
         ]);
         const revokeVcsAccessToken = overrides.revokeVcsAccessToken ?? sandbox.stub().resolves();
         const ctx = {
@@ -125,7 +125,7 @@ suite('SubmissionSetupCommands.renewArtemisAccess', () => {
 
         await renew();
 
-        sinon.assert.calledOnceWithExactly(revokeVcsAccessToken, 7, 'PARTICIPATION');
+        sinon.assert.calledOnceWithExactly(revokeVcsAccessToken, 7, 'student');
         sinon.assert.calledOnceWithExactly(createVcsAccessToken, 99);
         sinon.assert.callOrder(revokeVcsAccessToken, createVcsAccessToken, setRemoteUrl);
         assert.ok((setRemoteUrl.firstCall.args[1] as string).includes('fresh-token'));
@@ -141,14 +141,14 @@ suite('SubmissionSetupCommands.renewArtemisAccess', () => {
             listVcsAccessTokens: sandbox.stub().resolves([
                 // Same exercise, the practice repository: revoking this one would
                 // break that checkout and leave this one dead.
-                { id: 5, tokenType: 'PARTICIPATION', exerciseId: 3, repositoryUri: REPO_URL.replace('exercise-', 'exercise-practice-') },
-                { id: 7, tokenType: 'PARTICIPATION', exerciseId: 3, repositoryUri: REPO_URL },
+                { id: 5, kind: 'student', exerciseId: 3, repositoryUri: REPO_URL.replace('exercise-', 'exercise-practice-') },
+                { id: 7, kind: 'student', exerciseId: 3, repositoryUri: REPO_URL },
             ]),
         });
 
         await renew();
 
-        sinon.assert.calledOnceWithExactly(revokeVcsAccessToken, 7, 'PARTICIPATION');
+        sinon.assert.calledOnceWithExactly(revokeVcsAccessToken, 7, 'student');
     });
 
     test('leaves the remote alone when even a fresh token is refused', async () => {
