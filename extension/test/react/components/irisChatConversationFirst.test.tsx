@@ -801,7 +801,7 @@ describe('IrisChatView surfaces a failed navigation', () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, currentSessionId: undefined, conversationTitle: undefined },
+            state: { ...activeState, currentSessionId: undefined, contentState: 'unknown' as const, conversationTitle: undefined },
         });
         await screen.findByRole('button', { name: 'View past conversations' });
 
@@ -823,7 +823,7 @@ describe('IrisChatView surfaces a failed navigation', () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, currentSessionId: undefined, conversationTitle: undefined },
+            state: { ...activeState, currentSessionId: undefined, contentState: 'unknown' as const, conversationTitle: undefined },
         });
         await screen.findByRole('button', { name: /Introduction to Computer Science/ });
 
@@ -848,7 +848,7 @@ describe('IrisChatView surfaces a failed navigation', () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, currentSessionId: undefined, conversationTitle: undefined },
+            state: { ...activeState, currentSessionId: undefined, contentState: 'unknown' as const, conversationTitle: undefined },
         });
         await screen.findByRole('button', { name: /Introduction to Computer Science/ });
 
@@ -1658,7 +1658,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         render(<IrisChatView vscodeApi={api} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, courseId: undefined, currentSessionId: undefined, courses: [], workspaceExerciseId: undefined },
+            state: { ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [], workspaceExerciseId: undefined },
         });
         await screen.findByText(/No Artemis workspace detected/);
         expect(getPostMessageCalls(api).some(([m]) => (m as { command?: string }).command === 'refreshCourses')).toBe(true);
@@ -1667,7 +1667,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         // the student really has none.
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, courseId: undefined, currentSessionId: undefined, courses: [], workspaceExerciseId: undefined },
+            state: { ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [], workspaceExerciseId: undefined },
             answersCourseRefresh: true,
         });
 
@@ -1678,7 +1678,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const empty = {
-            ...activeState, courseId: undefined, currentSessionId: undefined, courses: [],
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
             workspaceExerciseId: undefined, coursesUnavailable: false,
         };
         dispatchExtensionMessage({ type: 'updateIrisState', state: empty });
@@ -1701,7 +1701,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const unreachable = {
-            ...activeState, courseId: undefined, currentSessionId: undefined, courses: [],
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
             workspaceExerciseId: undefined, coursesUnavailable: true,
         };
         // Twice, as the empty-dashboard test above: the cold-start view asks
@@ -1724,7 +1724,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const unreachable = {
-            ...activeState, courseId: undefined, currentSessionId: undefined, courses: [],
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
             workspaceExerciseId: undefined, coursesUnavailable: true,
         };
         dispatchExtensionMessage({ type: 'updateIrisState', state: unreachable });
@@ -1745,7 +1745,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const withCourses = {
-            ...activeState, courseId: undefined, currentSessionId: undefined,
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const,
             courses: [{ id: 7, title: 'Still Pickable' }],
             workspaceExerciseId: undefined, coursesUnavailable: true,
         };
@@ -1766,7 +1766,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const reachable = {
-            ...activeState, courseId: undefined, currentSessionId: undefined, courses: [],
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
             workspaceExerciseId: undefined, coursesUnavailable: false,
         };
         dispatchExtensionMessage({ type: 'updateIrisState', state: reachable });

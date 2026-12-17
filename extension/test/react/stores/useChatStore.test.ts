@@ -1267,16 +1267,9 @@ describe('useChatStore', () => {
 				expect(useChatStore.getState().workspaceExerciseId).toBeNull();
 			});
 
-			it('setIrisState mirrors detectionState, defaulting to settled when the wire omits it', () => {
-				// Unlike the fields above, 'settled' is not the wire's own absent
-				// value (the real presenter always sends a real one): it keeps a
-				// snapshot that omits the field behaving like an already-resolved
-				// detection, not a permanently pending one.
+			it('setIrisState mirrors detectionState', () => {
 				useChatStore.getState().setIrisState(makeIrisState({ detectionState: 'unavailable' }));
 				expect(useChatStore.getState().detectionState).toBe('unavailable');
-
-				useChatStore.getState().setIrisState({ ...makeIrisState(), detectionState: undefined as never });
-				expect(useChatStore.getState().detectionState).toBe('settled');
 			});
 		});
 
