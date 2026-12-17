@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ExtensionToWebviewMessage } from '@shared/messageContracts';
 import { isWebviewMessage } from '@shared/messageContracts';
 
 import { createMockVsCodeApi, dispatchExtensionMessage } from '@test/react/__helpers__/vscodeApi';
@@ -192,7 +193,7 @@ describe('LoginView - progress indicator and ownership', () => {
      * message can land before the view has taken the handover, and is then treated as belonging to
      * a login still in flight. Wait for the text only the handover indicator carries.
      */
-    async function awaitHandover(message: Record<string, unknown>): Promise<void> {
+    async function awaitHandover(message: ExtensionToWebviewMessage): Promise<void> {
         act(() => { dispatchExtensionMessage(message); });
         await waitFor(() => {
             expect(screen.getByTestId('login-progress')).toHaveTextContent('Signed in, opening Artemis');
@@ -755,7 +756,7 @@ describe('LoginView - progress indicator and ownership', () => {
 
 describe('LoginView - the server it signs in to (#496)', () => {
     const showServer = (serverUrl: string, locked = false) =>
-        dispatchExtensionMessage({ type: 'setServerUrl', serverUrl, locked } as never);
+        dispatchExtensionMessage({ type: 'setServerUrl', serverUrl, locked });
 
     it('shows nothing until the host says which server this is', () => {
         const mockApi = createMockVsCodeApi();
@@ -827,7 +828,7 @@ describe('LoginView - the server it signs in to (#496)', () => {
                 type: 'loginHandoverFailedInit',
                 error: 'Could not load your courses',
                 generation: 3,
-            } as never);
+            });
         });
 
         expect(await screen.findByTestId('login-reload')).toBeInTheDocument();

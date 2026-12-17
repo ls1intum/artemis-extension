@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { makeIrisState } from '@test/react/__helpers__/irisState';
 import { createMockVsCodeApi, dispatchExtensionMessage, getPostMessageCalls } from '@test/react/__helpers__/vscodeApi';
 import { useChatStore } from '@webview/stores/useChatStore';
 import { ChatMessageList } from '@webview/views/IrisChat/components/ChatMessageList';
@@ -161,7 +162,7 @@ describe('ContextChip', () => {
 });
 
 describe('IrisChatView offers exactly one Retry', () => {
-    const withConversation = {
+    const withConversation = makeIrisState({
         exercises: [],
         courses: [{ id: 42, title: 'Introduction to Computer Science' }],
         courseId: 42,
@@ -170,7 +171,7 @@ describe('IrisChatView offers exactly one Retry', () => {
         conversationTitle: 'BFS loop',
         displayMessageCount: 1,
         contentState: 'content' as const,
-    };
+    });
 
     /** Brings the view into "Iris is unreachable and my message did not go out". */
     const failedUnderBanner = (api: ReturnType<typeof createMockVsCodeApi>) => {
@@ -347,7 +348,7 @@ describe('IrisChatView offers exactly one Retry', () => {
 });
 
 describe('IrisChatView when Iris is temporarily unavailable', () => {
-    const withTranscript = {
+    const withTranscript = makeIrisState({
         exercises: [],
         courses: [{ id: 42, title: 'Introduction to Computer Science' }],
         courseId: 42,
@@ -356,7 +357,7 @@ describe('IrisChatView when Iris is temporarily unavailable', () => {
         conversationTitle: 'BFS loop',
         displayMessageCount: 2,
         contentState: 'content' as const,
-    };
+    });
 
     it('keeps the transcript on screen behind the banner', async () => {
         // `unavailable` is the TRANSIENT state, offered with a Retry. Blanking
@@ -397,14 +398,14 @@ describe('IrisChatView when Iris is temporarily unavailable', () => {
 });
 
 describe('IrisChatView in a course whose Iris is switched off', () => {
-    const disabledCourse = {
+    const disabledCourse = makeIrisState({
         exercises: [],
         courses: [{ id: 9027, title: 'Iris Disabled Course' }],
         courseId: 9027,
         courseTitle: 'Iris Disabled Course',
-        currentSessionId: null,
+        currentSessionId: undefined,
         contentState: 'unknown' as const,
-    };
+    });
 
     it('closes the course picker even though no conversation id changed', async () => {
         // Both the course we left and the one we entered have no conversation,
@@ -450,7 +451,7 @@ describe('IrisChatView names the course chat on the composer', () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: {
+            state: makeIrisState({
                 exercises: [],
                 courses: [{ id: 42, title: 'Introduction to Computer Science' }],
                 courseId: 42,
@@ -460,7 +461,7 @@ describe('IrisChatView names the course chat on the composer', () => {
                 displayMessageCount: 2,
                 contentState: 'content' as const,
                 committedContext: { mode: 'COURSE_CHAT', entityId: 42 },
-            },
+            }),
         });
 
         expect(
@@ -733,7 +734,7 @@ describe('CoursePicker', () => {
 // also be rendered. Otherwise a student whose navigation failed is left with a
 // popover sitting there showing nothing.
 describe('IrisChatView surfaces a failed navigation', () => {
-    const activeState = {
+    const activeState = makeIrisState({
         exercises: [],
         courses: [
             { id: 42, title: 'Introduction to Computer Science' },
@@ -754,7 +755,7 @@ describe('IrisChatView surfaces a failed navigation', () => {
             title: 'Earlier question',
             lastActivity: 100,
         }],
-    };
+    });
 
     it('shows the error inside the history popover, which stays open to hold it', async () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
@@ -800,7 +801,7 @@ describe('IrisChatView surfaces a failed navigation', () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, currentSessionId: undefined, conversationTitle: undefined },
+            state: { ...activeState, currentSessionId: undefined, contentState: 'unknown' as const, conversationTitle: undefined },
         });
         await screen.findByRole('button', { name: 'View past conversations' });
 
@@ -822,7 +823,7 @@ describe('IrisChatView surfaces a failed navigation', () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, currentSessionId: undefined, conversationTitle: undefined },
+            state: { ...activeState, currentSessionId: undefined, contentState: 'unknown' as const, conversationTitle: undefined },
         });
         await screen.findByRole('button', { name: /Introduction to Computer Science/ });
 
@@ -847,7 +848,7 @@ describe('IrisChatView surfaces a failed navigation', () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, currentSessionId: undefined, conversationTitle: undefined },
+            state: { ...activeState, currentSessionId: undefined, contentState: 'unknown' as const, conversationTitle: undefined },
         });
         await screen.findByRole('button', { name: /Introduction to Computer Science/ });
 
@@ -994,6 +995,8 @@ describe('IrisChatView header', () => {
         sendInFlight: false,
         navigationInFlight: false,
         conversations: [],
+        detectionState: 'settled' as const,
+        coursesUnavailable: false,
     };
 
     it('renders the course and conversation lines from the conversation fields', async () => {
@@ -1105,11 +1108,11 @@ describe('IrisChatView header', () => {
 });
 
 describe('IrisChatView cold start', () => {
-    const coldStartState = {
+    const coldStartState = makeIrisState({
         exercises: [],
         courses: [],
         contentState: 'unknown' as const,
-    };
+    });
 
     it('offers the course list on cold start instead of an empty transcript', async () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
@@ -1135,14 +1138,14 @@ describe('IrisChatView cold start', () => {
  * background detection from covering an unrelated course's own banner.
  */
 describe('IrisChatView waits for workspace detection before offering the course list', () => {
-    const nothingOpen = {
+    const nothingOpen = makeIrisState({
         exercises: [],
         courses: [],
         contentState: 'unknown' as const,
         courseId: undefined,
         currentSessionId: undefined,
         workspaceExerciseId: undefined,
-    };
+    });
 
     it('the course chooser waits for detection to settle', async () => {
         render(<IrisChatView vscodeApi={createMockVsCodeApi()} />);
@@ -1246,7 +1249,7 @@ describe('IrisChatView waits for workspace detection before offering the course 
         // background detection that has nothing to do with that course.
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: {
+            state: makeIrisState({
                 exercises: [],
                 courses: [{ id: 42, title: 'Iris Disabled Course' }],
                 courseId: 42,
@@ -1254,7 +1257,7 @@ describe('IrisChatView waits for workspace detection before offering the course 
                 currentSessionId: undefined,
                 contentState: 'unknown' as const,
                 detectionState: 'unavailable',
-            },
+            }),
         });
 
         // Awaited first, so the second snapshot's re-render has genuinely
@@ -1268,11 +1271,11 @@ describe('IrisChatView waits for workspace detection before offering the course 
 });
 
 describe('IrisChatView course refresh', () => {
-    const coldStartState = {
+    const coldStartState = makeIrisState({
         exercises: [],
         courses: [],
         contentState: 'unknown' as const,
-    };
+    });
 
     it('asks the host for the course list on a cold start and shows a loading list until it answers', async () => {
         const api = createMockVsCodeApi();
@@ -1321,7 +1324,7 @@ describe('IrisChatView course refresh', () => {
 
     it('asks the host for courses every time the picker opens, and keeps the current list rendered meanwhile', async () => {
         const api = createMockVsCodeApi();
-        const activeState = {
+        const activeState = makeIrisState({
             exercises: [],
             courses: [{ id: 1, title: 'Existing' }],
             courseId: 1,
@@ -1330,7 +1333,7 @@ describe('IrisChatView course refresh', () => {
             conversationTitle: 'BFS loop',
             displayMessageCount: 1,
             contentState: 'content' as const,
-        };
+        });
         render(<IrisChatView vscodeApi={api} />);
         dispatchExtensionMessage({ type: 'updateIrisState', state: activeState });
         await screen.findByRole('button', { name: /Existing/ });
@@ -1348,7 +1351,7 @@ describe('IrisChatView course refresh', () => {
 describe('IrisChatView navigation notice', () => {
     // The host raises the notice AFTER the navigation's snapshot, which is
     // what makes it describe the conversation the student is now looking at.
-    const activeState = {
+    const activeState = makeIrisState({
         exercises: [],
         courses: [{ id: 42, title: 'Introduction to Computer Science' }],
         courseId: 42,
@@ -1357,7 +1360,7 @@ describe('IrisChatView navigation notice', () => {
         conversationTitle: 'BFS loop',
         displayMessageCount: 8,
         contentState: 'content' as const,
-    };
+    });
 
     it('renders whatever notice the host posts', async () => {
         // Deliberately not tied to one wording: the host owns the text, and
@@ -1405,7 +1408,7 @@ describe('IrisChatView navigation notice', () => {
 });
 
 describe('IrisChatView transcript keying', () => {
-    const activeState = {
+    const activeState = makeIrisState({
         exercises: [],
         courses: [{ id: 42, title: 'Introduction to Computer Science' }],
         courseId: 42,
@@ -1414,7 +1417,7 @@ describe('IrisChatView transcript keying', () => {
         conversationTitle: 'BFS loop',
         displayMessageCount: 2,
         contentState: 'content' as const,
-    };
+    });
 
     const transcript = (sessionId: number, text: string) => ({
         type: 'loadMessages' as const,
@@ -1593,7 +1596,7 @@ describe('IrisChatView transcript keying', () => {
 });
 
 describe('IrisChatView actions that read the conversation model', () => {
-    const activeState = {
+    const activeState = makeIrisState({
         exercises: [],
         courses: [{ id: 42, title: 'Introduction to Computer Science' }],
         courseId: 42,
@@ -1602,7 +1605,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         conversationTitle: 'BFS loop',
         displayMessageCount: 1,
         contentState: 'content' as const,
-    };
+    });
 
     async function openWithAnswer(api: ReturnType<typeof createMockVsCodeApi>) {
         render(<IrisChatView vscodeApi={api} />);
@@ -1655,7 +1658,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         render(<IrisChatView vscodeApi={api} />);
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, courseId: null, currentSessionId: null, courses: [], workspaceExerciseId: null },
+            state: { ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [], workspaceExerciseId: undefined },
         });
         await screen.findByText(/No Artemis workspace detected/);
         expect(getPostMessageCalls(api).some(([m]) => (m as { command?: string }).command === 'refreshCourses')).toBe(true);
@@ -1664,7 +1667,7 @@ describe('IrisChatView actions that read the conversation model', () => {
         // the student really has none.
         dispatchExtensionMessage({
             type: 'updateIrisState',
-            state: { ...activeState, courseId: null, currentSessionId: null, courses: [], workspaceExerciseId: null },
+            state: { ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [], workspaceExerciseId: undefined },
             answersCourseRefresh: true,
         });
 
@@ -1675,8 +1678,8 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const empty = {
-            ...activeState, courseId: null, currentSessionId: null, courses: [],
-            workspaceExerciseId: null, coursesUnavailable: false,
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
+            workspaceExerciseId: undefined, coursesUnavailable: false,
         };
         dispatchExtensionMessage({ type: 'updateIrisState', state: empty });
         await screen.findByText(/No Artemis workspace detected/);
@@ -1698,8 +1701,8 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const unreachable = {
-            ...activeState, courseId: null, currentSessionId: null, courses: [],
-            workspaceExerciseId: null, coursesUnavailable: true,
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
+            workspaceExerciseId: undefined, coursesUnavailable: true,
         };
         // Twice, as the empty-dashboard test above: the cold-start view asks
         // for the list on mount, and the answer to THAT request is what ends
@@ -1721,8 +1724,8 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const unreachable = {
-            ...activeState, courseId: null, currentSessionId: null, courses: [],
-            workspaceExerciseId: null, coursesUnavailable: true,
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
+            workspaceExerciseId: undefined, coursesUnavailable: true,
         };
         dispatchExtensionMessage({ type: 'updateIrisState', state: unreachable });
         await screen.findByText(/No Artemis workspace detected/);
@@ -1742,9 +1745,9 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const withCourses = {
-            ...activeState, courseId: null, currentSessionId: null,
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const,
             courses: [{ id: 7, title: 'Still Pickable' }],
-            workspaceExerciseId: null, coursesUnavailable: true,
+            workspaceExerciseId: undefined, coursesUnavailable: true,
         };
         dispatchExtensionMessage({ type: 'updateIrisState', state: withCourses });
         await screen.findByText(/No Artemis workspace detected/);
@@ -1763,8 +1766,8 @@ describe('IrisChatView actions that read the conversation model', () => {
         const api = createMockVsCodeApi();
         render(<IrisChatView vscodeApi={api} />);
         const reachable = {
-            ...activeState, courseId: null, currentSessionId: null, courses: [],
-            workspaceExerciseId: null, coursesUnavailable: false,
+            ...activeState, courseId: undefined, currentSessionId: undefined, contentState: 'unknown' as const, courses: [],
+            workspaceExerciseId: undefined, coursesUnavailable: false,
         };
         dispatchExtensionMessage({ type: 'updateIrisState', state: reachable });
         await screen.findByText(/No Artemis workspace detected/);

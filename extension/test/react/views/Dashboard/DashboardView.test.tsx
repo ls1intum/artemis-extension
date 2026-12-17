@@ -46,6 +46,8 @@ describe('DashboardView', () => {
 
 		dispatchExtensionMessage({
 			type: 'dashboardInit',
+			coursesUnavailable: false,
+			hideDeveloperTools: true,
 			courses: [makeCourseNode(1, 'Algorithms and Data Structures')],
 		});
 
@@ -60,6 +62,8 @@ describe('DashboardView', () => {
 
 		dispatchExtensionMessage({
 			type: 'dashboardInit',
+			coursesUnavailable: false,
+			hideDeveloperTools: true,
 			courses: [
 				makeCourseNode(1, 'Course Alpha'),
 				makeCourseNode(2, 'Course Beta'),
@@ -92,6 +96,8 @@ describe('DashboardView', () => {
 
 		dispatchExtensionMessage({
 			type: 'dashboardInit',
+			coursesUnavailable: false,
+			hideDeveloperTools: true,
 			courses: [
 				makeCourseNode(1, 'My Course', [
 					{ id: 10, title: 'Exercise One' },
@@ -115,6 +121,8 @@ describe('DashboardView', () => {
 
 		dispatchExtensionMessage({
 			type: 'dashboardInit',
+			coursesUnavailable: false,
+			hideDeveloperTools: true,
 			courses: [
 				makeCourseNode(1, 'My Course', [{ id: 42, title: 'Clickable Exercise' }]),
 			],
@@ -141,6 +149,8 @@ describe('DashboardView', () => {
 
 		dispatchExtensionMessage({
 			type: 'dashboardInit',
+			coursesUnavailable: false,
+			hideDeveloperTools: true,
 			courses: [makeCourseNode(7, 'Navigate Course')],
 		});
 
@@ -165,6 +175,8 @@ describe('DashboardView', () => {
 
 		dispatchExtensionMessage({
 			type: 'dashboardInit',
+			coursesUnavailable: false,
+			hideDeveloperTools: true,
 			courses: [],
 			workspaceExercise: { id: 55, title: 'My Active Exercise' },
 		});
@@ -181,6 +193,8 @@ describe('DashboardView', () => {
 
 		dispatchExtensionMessage({
 			type: 'dashboardInit',
+			coursesUnavailable: false,
+			hideDeveloperTools: true,
 			courses: [],
 			workspaceExercise: { id: 77, title: 'Open This Exercise' },
 		});
@@ -258,7 +272,7 @@ describe('DashboardView', () => {
 	it('shows the Struggle Detection entry in developer mode', async () => {
 		const mockApi = createMockVsCodeApi();
 		render(<DashboardView vscodeApi={mockApi} />);
-		dispatchExtensionMessage({ type: 'dashboardInit', courses: [], hideDeveloperTools: false });
+		dispatchExtensionMessage({ type: 'dashboardInit', courses: [], coursesUnavailable: false, hideDeveloperTools: false });
 		await waitFor(() => {
 			expect(screen.getByText('Struggle Detection')).toBeInTheDocument();
 		});
@@ -267,7 +281,7 @@ describe('DashboardView', () => {
 	it('hides the Struggle Detection entry when not in developer mode', async () => {
 		const mockApi = createMockVsCodeApi();
 		render(<DashboardView vscodeApi={mockApi} />);
-		dispatchExtensionMessage({ type: 'dashboardInit', courses: [], hideDeveloperTools: true });
+		dispatchExtensionMessage({ type: 'dashboardInit', courses: [], coursesUnavailable: false, hideDeveloperTools: true });
 		await waitFor(() => {
 			expect(screen.getByText('Submission Setup')).toBeInTheDocument();
 		});
