@@ -12,7 +12,13 @@ import { useEffect, useReducer, useState } from 'react';
 
 import { type AiFeedbackItem, postCommand, type VsCodeApi } from '@shared/messageContracts';
 import type { ExerciseDetail, ParticipationSummary, ResultSummary } from '@shared/types/apiResponses';
-import { AI_FEEDBACK_REQUEST_LIMIT, type AiFeedbackSeverity, deriveAiFeedbackStatus, wholeFilePath } from '@shared/utils/aiFeedback';
+import {
+    AI_FEEDBACK_REQUEST_LIMIT,
+    type AiFeedbackSeverity,
+    deriveAiFeedbackStatus,
+    isRepositoryRelativePath,
+    wholeFilePath,
+} from '@shared/utils/aiFeedback';
 
 import { Button } from '@webview/components/Button';
 import { useExerciseDetailStore } from '@webview/stores/useExerciseDetailStore';
@@ -43,13 +49,14 @@ function fileName(path: string): string {
 /** What a row shows. `location` lines are 0-based and shown 1-based. */
 function describeItem(item: AiFeedbackItem): { title: string; where?: string; fullPath?: string } {
     const { location } = item;
+    if (location && !isRepositoryRelativePath(location.path)) { return { title: item.title }; }
     if (location) {
         const { path, startLine, endLine } = location;
         const lines = endLine > startLine ? `lines ${startLine + 1}-${endLine + 1}` : `line ${startLine + 1}`;
         return { title: item.title, where: `${fileName(path)}, ${lines}`, fullPath: path };
     }
     const path = wholeFilePath(item.title);
-    if (path === undefined) { return { title: item.title }; }
+    if (path === undefined || !isRepositoryRelativePath(path)) { return { title: item.title }; }
     // The title only names the file, so the row leads with the start of the detail.
     return { title: item.detail.split('\n', 1)[0] || item.title, where: `${fileName(path)}, whole file`, fullPath: path };
 }

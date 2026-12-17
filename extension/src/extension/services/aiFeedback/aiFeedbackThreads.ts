@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import type { AiFeedbackItem } from '@shared/messageContracts';
-import type { AiFeedbackSeverity } from '@shared/utils/aiFeedback';
+import { type AiFeedbackSeverity, isRepositoryRelativePath } from '@shared/utils/aiFeedback';
 
 const LABEL = 'Artemis AI feedback';
 const AUTHOR = 'AI feedback (not graded)';
@@ -68,9 +68,7 @@ export class AiFeedbackThreads implements vscode.Disposable {
     private async _place(root: vscode.Uri, item: AiFeedbackItem): Promise<{ uri: vscode.Uri; range: vscode.Range } | undefined> {
         const location = item.location;
         if (!location) { return undefined; }
-        // The path comes from the server and must not reach a file outside the repository. A
-        // backslash is a separator on Windows, so `src\..\..\x` is rejected like `src/../../x`.
-        if (location.path.includes('\\') || location.path.split('/').includes('..')) { return undefined; }
+        if (!isRepositoryRelativePath(location.path)) { return undefined; }
         const uri = vscode.Uri.joinPath(root, location.path);
         if (!(await isInside(root, uri))) { return undefined; }
         // Read, not opened: opening fires onDidOpenTextDocument, and the session recorder would
@@ -105,5 +103,32 @@ async function isInside(root: vscode.Uri, uri: vscode.Uri): Promise<boolean> {
 
 /** The thread label carries severity and title. The detail is model output, so it renders as plain text. */
 function toComment(item: AiFeedbackItem): vscode.Comment {
-    return { author: { name: AUTHOR }, body: new vscode.MarkdownString().appendText(item.detail), mode: vscode.CommentMode.Preview };
+    return { author: { name: AUTHOR }, body: plainTextWithLinks(item.detail), mode: vscode.CommentMode.Preview };
+}
+
+/**
+ * `appendText` escapes `_`, `-` and `)` with a backslash, and the markdown renderer then links a
+ * URL together with those backslashes. A URL therefore goes in as an autolink, whose contents the
+ * renderer takes verbatim.
+ */
+function plainTextWithLinks(text: string): vscode.MarkdownString {
+    const body = new vscode.MarkdownString();
+    let end = 0;
+    for (const match of text.matchAll(/https?:\/\/[^\s<>]+/g)) {
+        const url = trimUrl(match[0]);
+        body.appendText(text.slice(end, match.index)).appendMarkdown(`<${url}>`);
+        end = match.index + url.length;
+    }
+    return body.appendText(text.slice(end));
+}
+
+/** Drops sentence punctuation and a closing parenthesis that belongs to the text around the URL. */
+function trimUrl(url: string): string {
+    let trimmed = url;
+    for (;;) {
+        const last = trimmed.at(-1);
+        const unbalanced = last === ')' && trimmed.split('(').length < trimmed.split(')').length;
+        if (!unbalanced && !(last !== undefined && '.,;:!?\'"'.includes(last))) { return trimmed; }
+        trimmed = trimmed.slice(0, -1);
+    }
 }

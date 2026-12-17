@@ -384,6 +384,18 @@ describe('AiFeedbackSection', () => {
             expect(screen.getByRole('listitem').textContent).toBe('Move the parsing out of main.Client.java, whole file');
         });
 
+        it('names no location for a path outside the repository', () => {
+            useExerciseDetailStore.getState().setAiFeedbackItems(5, [
+                item({ feedbackId: 1, title: 'Up', location: { path: '../../etc/hosts', startLine: 0, endLine: 0 } }),
+                item({ feedbackId: 2, title: 'Rooted', location: { path: '/etc/hosts', startLine: 0, endLine: 0 } }),
+                item({ feedbackId: 3, title: 'Drive', location: { path: 'C:/hosts', startLine: 0, endLine: 0 } }),
+                item({ feedbackId: 4, title: 'File ../../etc/hosts', detail: 'Whole file outside' }),
+            ]);
+            renderSection({ results: [athena({ id: 5, successful: true })] });
+            expect(screen.getAllByRole('listitem').map((li) => li.textContent))
+                .toEqual(['Up', 'Rooted', 'Drive', 'File ../../etc/hosts']);
+        });
+
         it('reveals the thread of an item that has one', () => {
             useExerciseDetailStore.getState().setAiFeedbackItems(5, [
                 item({ feedbackId: 11, title: 'Has thread', detail: 'Thread detail', hasThread: true, location: { path: 'A.java', startLine: 0, endLine: 0 } }),

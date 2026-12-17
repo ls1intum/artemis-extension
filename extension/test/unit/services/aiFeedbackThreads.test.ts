@@ -92,6 +92,16 @@ suite('AiFeedbackThreads', () => {
         assert.strictEqual((createdThreads[0].comments[0].body as vscode.MarkdownString).value, 'D');
     });
 
+    test('a URL in the detail is one link without the escapes of the text around it', async () => {
+        const detail = 'See https://example.com/a_(b)_c). Or http://x.org/q?a=1, then stop';
+        await threads.show(root, [item({ detail, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+
+        const body = (createdThreads[0].comments[0].body as vscode.MarkdownString).value;
+        assert.ok(body.includes('<https://example.com/a_(b)_c>'), body);
+        assert.ok(body.includes('<http://x.org/q?a=1>'), body);
+        assert.ok(!/\\>/.test(body), body);
+    });
+
     test('an end line past the file is clamped to the last line', async () => {
         await threads.show(root, [item({ location: { path: 'src/Main.java', startLine: 3, endLine: 40 } })]);
 
@@ -120,13 +130,14 @@ suite('AiFeedbackThreads', () => {
         assert.ok(!opened.includes(vscode.Uri.joinPath(root, 'src/Main.java').fsPath), `opened: ${JSON.stringify(opened)}`);
     });
 
-    test('no thread for a missing file, no location, a start line past the end, or a path outside the root', async () => {
+    test('no thread for a missing file, no location, a start line past the end, or a path outside the root or rooted', async () => {
         const ids = await threads.show(root, [
             item({ feedbackId: 1, location: { path: 'src/Missing.java', startLine: 0, endLine: 0 } }),
             item({ feedbackId: 2 }),
             item({ feedbackId: 3, location: { path: 'src/Main.java', startLine: 99, endLine: 99 } }),
             item({ feedbackId: 4, location: { path: '../outside.txt', startLine: 0, endLine: 0 } }),
             item({ feedbackId: 5, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } }),
+            item({ feedbackId: 6, location: { path: '/src/Main.java', startLine: 0, endLine: 0 } }),
         ]);
 
         assert.deepStrictEqual([...ids], [5]);

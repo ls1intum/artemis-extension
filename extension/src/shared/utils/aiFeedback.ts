@@ -80,6 +80,15 @@ export function aiFeedbackTitle(text: string | undefined): string {
         .trim();
 }
 
+/**
+ * The path comes from the server and must not reach a file outside the repository. A backslash is
+ * a separator on Windows, so `src\..\..\x` is rejected like `src/../../x`, and a rooted path
+ * (`/etc/x`, `C:/x`) names no file in the repository either.
+ */
+export function isRepositoryRelativePath(path: string): boolean {
+    return !path.includes('\\') && !/^(\/|[A-Za-z]:)/.test(path) && !path.split('/').includes('..');
+}
+
 /** Markdown drops one padding space on each side of a double-backtick span, and only that. */
 function stripCodeDelimiters(span: string): string {
     if (!span.startsWith('``')) { return span.slice(1, -1); }
