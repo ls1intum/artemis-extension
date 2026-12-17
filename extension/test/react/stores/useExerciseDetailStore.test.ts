@@ -90,6 +90,44 @@ describe('useExerciseDetailStore', () => {
 		expect(result.current.hideDeveloperTools).toBe(true);
 	});
 
+	it('upsertAthenaResult adds, then replaces by id, and leaves the build result alone', () => {
+		const { result } = renderHook(() => useExerciseDetailStore());
+		const build = makeResult({ id: 200, score: 90 });
+		const participation = makeParticipation({ id: 10, submissions: [makeSubmission({ id: 300, results: [build] })] });
+		act(() => {
+			result.current.setExerciseData(
+				makeExerciseData({ exercise: { id: 1, studentParticipations: [participation] } }),
+				false,
+			);
+		});
+
+		act(() => {
+			result.current.upsertAthenaResult(makeResult({ id: 300, participationId: 10, assessmentType: 'AUTOMATIC_ATHENA', score: 40 }));
+		});
+		expect(result.current.exerciseData?.athenaResultsByParticipationId?.[10]).toHaveLength(1);
+
+		act(() => {
+			result.current.upsertAthenaResult(makeResult({ id: 300, participationId: 10, assessmentType: 'AUTOMATIC_ATHENA', score: 55 }));
+		});
+		const athena = result.current.exerciseData?.athenaResultsByParticipationId?.[10];
+		expect(athena).toHaveLength(1);
+		expect(athena?.[0].score).toBe(55);
+
+		const submissionResults = result.current.exerciseData?.exercise?.studentParticipations?.[0]?.submissions?.[0]?.results;
+		expect(submissionResults).toEqual([build]);
+	});
+
+	it('upsertAthenaResult ignores a result without participationId', () => {
+		const { result } = renderHook(() => useExerciseDetailStore());
+		act(() => {
+			result.current.setExerciseData(makeExerciseData(), false);
+		});
+		act(() => {
+			result.current.upsertAthenaResult(makeResult({ id: 5, assessmentType: 'AUTOMATIC_ATHENA' }));
+		});
+		expect(result.current.exerciseData?.athenaResultsByParticipationId).toBeUndefined();
+	});
+
 	it('updateBuildStatus is a no-op when no exerciseData', () => {
 		const { result } = renderHook(() => useExerciseDetailStore());
 

@@ -298,6 +298,17 @@ describe('ExerciseDetailView', () => {
 		);
 	});
 
+	it('keeps the build score and test counts when a newer Athena result exists', () => {
+		const data = makeExerciseDataWithParticipation({ hasResult: true });
+		data.athenaResultsByParticipationId = {
+			99: [{ id: 11, participationId: 99, assessmentType: 'AUTOMATIC_ATHENA', score: 40, successful: true }],
+		};
+		useExerciseDetailStore.setState({ exerciseData: data, isLoading: false });
+		render(<ExerciseDetailView vscodeApi={createMockVsCodeApi()} />);
+		expect(screen.getByText('2/3 tests')).toBeInTheDocument();
+		expect(screen.queryByText(/40\.0%/)).not.toBeInTheDocument();
+	});
+
 	it('shows submit button when participation exists', () => {
 		useExerciseDetailStore.setState({
 			exerciseData: makeExerciseDataWithParticipation(),

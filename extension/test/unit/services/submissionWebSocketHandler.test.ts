@@ -3,7 +3,7 @@ import * as sinon from 'sinon';
 
 import { ExtensionMsg } from '@shared/messageContracts';
 
-import type { ResultDTO } from '@extension/domain';
+import type { ProgrammingSubmission, ResultDTO } from '@extension/domain';
 import { SubmissionWebSocketHandler } from '@extension/services/ui/submissionWebSocketHandler';
 
 function makeResult(): ResultDTO {
@@ -38,6 +38,44 @@ suite('SubmissionWebSocketHandler', () => {
             postMessage,
             sinon.match({ type: ExtensionMsg.WebsocketUpdate, updateType: 'newResult' }),
         );
+    });
+
+    test('onNewAthenaResult posts an athenaResult update and triggers no build callback', () => {
+        const postMessage = sandbox.stub();
+        const onBuildResult = sandbox.stub();
+        const onResultReceived = sandbox.stub();
+        const handler = new SubmissionWebSocketHandler(postMessage, onBuildResult, onResultReceived);
+        const r = { ...makeResult(), assessmentType: 'AUTOMATIC_ATHENA' } as ResultDTO;
+
+        handler.createHandler().onNewAthenaResult?.(r);
+
+        sinon.assert.calledOnce(postMessage);
+        const msg = postMessage.firstCall.args[0];
+        assert.strictEqual(msg.type, ExtensionMsg.WebsocketUpdate);
+        assert.strictEqual(msg.updateType, 'athenaResult');
+        assert.strictEqual(msg.data.assessmentType, 'AUTOMATIC_ATHENA');
+        assert.strictEqual(msg.data.participationId, 42);
+        sinon.assert.notCalled(onBuildResult);
+        sinon.assert.notCalled(onResultReceived);
+    });
+
+    test('handleNewSubmission drops nested Athena results and forwards submitted', () => {
+        const postMessage = sandbox.stub();
+        const handler = new SubmissionWebSocketHandler(postMessage);
+
+        handler.handleNewSubmission({
+            id: 5,
+            submitted: true,
+            results: [
+                { id: 1, assessmentType: 'AUTOMATIC' },
+                { id: 2, assessmentType: 'AUTOMATIC_ATHENA' },
+            ],
+        } as unknown as ProgrammingSubmission);
+
+        const msg = postMessage.firstCall.args[0];
+        assert.strictEqual(msg.updateType, 'newSubmission');
+        assert.deepStrictEqual(msg.data.results.map((r: { id: number }) => r.id), [1]);
+        assert.strictEqual(msg.data.submitted, true);
     });
 
     test('handleNewResult calls _onBuildResult with the result', () => {

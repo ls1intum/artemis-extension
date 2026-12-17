@@ -276,6 +276,7 @@ interface ExtensionMsgPayloads {
     // WebSocket
     websocketUpdate:
         | { updateType: 'newResult'; data: ResultSummary }
+        | { updateType: 'athenaResult'; data: ResultSummary }
         | { updateType: 'newSubmission'; data: SubmissionSummary }
         | { updateType: 'submissionProcessing'; data: { state: string; participationId: number; buildTimingInfo?: { buildStartDate?: string; estimatedCompletionDate?: string } } };
 

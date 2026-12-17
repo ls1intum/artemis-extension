@@ -83,6 +83,7 @@ export interface ArtemisResult {
     readonly successful?: boolean;
     readonly score?: number;
     readonly rated?: boolean;
+    readonly assessmentType?: string;
     readonly feedbacks?: ArtemisFeedback[];
     readonly participation?: ArtemisParticipation;
     readonly assessor?: ArtemisUser;
@@ -99,6 +100,7 @@ export function parseArtemisResult(data: unknown): ArtemisResult {
         successful: typeof d.successful === 'boolean' ? d.successful : undefined,
         score: typeof d.score === 'number' ? d.score : undefined,
         rated: typeof d.rated === 'boolean' ? d.rated : undefined,
+        assessmentType: typeof d.assessmentType === 'string' ? d.assessmentType : undefined,
         feedbacks: Array.isArray(d.feedbacks) ? d.feedbacks.map(f => parseArtemisFeedback(f)) : undefined,
         participation: d.participation && typeof d.participation === 'object' ? parseArtemisParticipation(d.participation) : undefined,
         assessor: d.assessor && typeof d.assessor === 'object' ? parseArtemisUser(d.assessor) : undefined,

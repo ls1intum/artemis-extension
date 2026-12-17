@@ -44,6 +44,11 @@ export interface ExerciseDetailsResponse {
      * currently-selected participation.
      */
     pendingSubmissionsByParticipationId?: Record<number, PendingSubmissionStatus>;
+    /**
+     * Athena (AI feedback) results keyed by `participation.id`, without feedbacks. They are kept
+     * out of `submissions[].results` so no build view or build counter ever sees them.
+     */
+    athenaResultsByParticipationId?: Record<number, ResultSummary[]>;
     [key: string]: unknown;
 }
 
@@ -107,6 +112,7 @@ export interface SubmissionSummary {
     submissionDate?: string;
     buildFailed?: boolean;
     commitHash?: string;
+    submitted?: boolean;
     results?: ResultSummary[];
     participationId?: number;
     [key: string]: unknown;

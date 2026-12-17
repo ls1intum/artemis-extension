@@ -60,6 +60,7 @@ interface ExerciseDetailState {
     setLoading: (loading: boolean) => void;
     loadExerciseDetail: (vscodeApi: VsCodeApi, exerciseId: number) => void;
     updateBuildStatus: (payload: ResultSummary) => void;
+    upsertAthenaResult: (result: ResultSummary) => void;
     updateSubmission: (payload: SubmissionSummary) => void;
     updateSubmissionProcessing: (payload: PendingSubmissionStatus) => void;
     setRepoStatus: (status: RepoStatus) => void;
@@ -203,6 +204,26 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                     exerciseData: updatedData,
                     pendingSubmissionsByParticipationId: nextPending,
                 }, false, 'updateBuildStatus');
+            },
+
+            upsertAthenaResult: (result) => {
+                const state = get();
+                const participationId = result.participationId;
+                if (!state.exerciseData || participationId === undefined) {
+                    return;
+                }
+                const byParticipation = state.exerciseData.athenaResultsByParticipationId ?? {};
+                const current = byParticipation[participationId] ?? [];
+                const index = current.findIndex((r) => r.id === result.id);
+                const next = index >= 0
+                    ? current.map((r, i) => (i === index ? result : r))
+                    : [...current, result];
+                set({
+                    exerciseData: {
+                        ...state.exerciseData,
+                        athenaResultsByParticipationId: { ...byParticipation, [participationId]: next },
+                    },
+                }, false, 'upsertAthenaResult');
             },
 
             updateSubmission: (payload) => {

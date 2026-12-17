@@ -340,6 +340,20 @@ suite('Artemis API Service Test Suite', () => {
         assert.strictEqual(logs[0].log, 'Build started');
     });
 
+    test('getResultDetails requests the result details of one participation', async () => {
+        let requested = '';
+        global.fetch = async (url: any, options: any) => {
+            requested = String(url);
+            assert.ok(!options?.method || options.method === 'GET');
+            return { ok: true, status: 200, json: async () => [{ id: 1, text: 'x' }] } as any;
+        };
+
+        const feedbacks = await apiService.getResultDetails(7, 9);
+
+        assert.ok(requested.endsWith('/api/assessment/participations/7/results/9/details'), requested);
+        assert.strictEqual(feedbacks.length, 1);
+    });
+
     test('should get build logs for specific result', async () => {
         const participationId = 1;
         const resultId = 5;

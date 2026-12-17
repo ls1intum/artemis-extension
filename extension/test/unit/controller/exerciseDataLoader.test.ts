@@ -21,7 +21,7 @@ import { ApiError, MalformedResponseError } from '@extension/types';
  */
 interface StubParticipation {
     id: number;
-    submissions?: Array<{ id: number; results?: Array<{ id: number; feedbacks?: unknown[] }> }>;
+    submissions?: Array<{ id: number; results?: Array<{ id: number; assessmentType?: string; successful?: boolean; feedbacks?: unknown[] }> }>;
 }
 
 interface ApiStubOptions {
@@ -36,6 +36,8 @@ interface ApiStubOptions {
      * model the multi-participation cases (different builds in flight on
      * graded vs. practice).
      */
+    /** Stub for `getResultDetails`; records its calls in `detailCalls`. */
+    resultDetails?: unknown[] | (() => Promise<never>);
     perParticipation?: Record<number, {
         pendingSubmissionResult?: ProgrammingSubmission | null | (() => Promise<never>);
         resultWithFeedbacks?: ResultSummary | null | (() => Promise<never>);
@@ -46,8 +48,9 @@ function makeApiStub(opts: ApiStubOptions): {
     api: ArtemisApiService;
     pendingCalls: number;
     resultCalls: number;
+    detailCalls: Array<[number, number]>;
 } {
-    const state = { pendingCalls: 0, resultCalls: 0 };
+    const state = { pendingCalls: 0, resultCalls: 0, detailCalls: [] as Array<[number, number]> };
 
     const exerciseDetails: ExerciseDetailsResponse = {
         exercise: {
@@ -88,9 +91,19 @@ function makeApiStub(opts: ApiStubOptions): {
             if (typeof resolved === 'function') { return (resolved as () => Promise<never>)(); }
             return resolved;
         },
+        getResultDetails: async (participationId: number, resultId: number) => {
+            state.detailCalls.push([participationId, resultId]);
+            if (typeof opts.resultDetails === 'function') { return opts.resultDetails(); }
+            return opts.resultDetails ?? [];
+        },
     } as unknown as ArtemisApiService;
 
-    return { api, get pendingCalls() { return state.pendingCalls; }, get resultCalls() { return state.resultCalls; } };
+    return {
+        api,
+        get pendingCalls() { return state.pendingCalls; },
+        get resultCalls() { return state.resultCalls; },
+        get detailCalls() { return state.detailCalls; },
+    };
 }
 
 suite('fetchAndEnrichExerciseDetails — enrichment-error policy', () => {
@@ -385,6 +398,67 @@ suite('fetchAndEnrichExerciseDetails — latest-result feedback attachment', () 
             undefined,
             'a failed pending lookup must not enable the fallback',
         );
+    });
+});
+
+suite('fetchAndEnrichExerciseDetails — Athena results', () => {
+    const withAthena: StubParticipation[] = [{
+        id: 5001,
+        submissions: [{
+            id: 1,
+            results: [
+                { id: 10, assessmentType: 'AUTOMATIC' },
+                { id: 11, assessmentType: 'AUTOMATIC_ATHENA', successful: true },
+            ],
+        }],
+    }];
+
+    function submissionResults(data: ExerciseDetailsResponse): Array<{ id: number; feedbacks?: unknown[] }> {
+        const participations = (data.exercise as unknown as { studentParticipations: StubParticipation[] })
+            .studentParticipations;
+        return participations[0].submissions?.flatMap(sub => sub.results ?? []) ?? [];
+    }
+
+    test('moves nested Athena results out of the submissions into athenaResultsByParticipationId', async () => {
+        const stub = makeApiStub({ participations: withAthena });
+
+        const data = await fetchAndEnrichExerciseDetails(stub.api, 1);
+
+        assert.deepStrictEqual(submissionResults(data).map(r => r.id), [10]);
+        const athena = data.athenaResultsByParticipationId?.[5001];
+        assert.strictEqual(athena?.length, 1);
+        assert.strictEqual(athena[0].id, 11);
+        assert.strictEqual(athena[0].participationId, 5001);
+    });
+
+    test('loads the build feedbacks with getResultDetails when the latest result is an Athena result', async () => {
+        const buildFeedbacks = [{ id: 1, text: 'build feedback' }];
+        const stub = makeApiStub({
+            participations: withAthena,
+            resultWithFeedbacks: {
+                id: 11, assessmentType: 'AUTOMATIC_ATHENA', feedbacks: [{ id: 99, text: 'athena' }],
+            } as unknown as ResultSummary,
+            resultDetails: buildFeedbacks,
+        });
+
+        const data = await fetchAndEnrichExerciseDetails(stub.api, 1);
+
+        assert.deepStrictEqual(stub.detailCalls, [[5001, 10]]);
+        const results = submissionResults(data);
+        assert.deepStrictEqual(results.find(r => r.id === 10)?.feedbacks, buildFeedbacks);
+        assert.strictEqual(JSON.stringify(data).includes('"athena"'), false, 'Athena feedbacks are attached nowhere');
+    });
+
+    test('a failed getResultDetails is non-fatal', async () => {
+        const stub = makeApiStub({
+            participations: withAthena,
+            resultWithFeedbacks: { id: 11, assessmentType: 'AUTOMATIC_ATHENA', feedbacks: [{ id: 99 }] } as unknown as ResultSummary,
+            resultDetails: () => Promise.reject(new ApiError('server', 500)),
+        });
+
+        const data = await fetchAndEnrichExerciseDetails(stub.api, 1);
+
+        assert.strictEqual(submissionResults(data).find(r => r.id === 10)?.feedbacks, undefined);
     });
 });
 
