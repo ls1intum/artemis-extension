@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { ExtensionToWebviewMessage, VsCodeApi } from '@shared/messageContracts';
+import type { VsCodeApi } from '@shared/messageContracts';
 
 /** A mock VS Code API whose members are Vitest spies. */
 export function createMockVsCodeApi(overrides?: Partial<VsCodeApi>): VsCodeApi {
@@ -12,8 +12,15 @@ export function createMockVsCodeApi(overrides?: Partial<VsCodeApi>): VsCodeApi {
 	};
 }
 
-/** Dispatches a window message event, the way the extension host reaches the webview. */
-export function dispatchExtensionMessage(message: ExtensionToWebviewMessage | Record<string, unknown>): void {
+/**
+ * Dispatches a window message event, the way the extension host reaches the webview.
+ *
+ * `unknown`, because tests also send messages the contract forbids. A union with
+ * `Record<string, unknown>` would not keep them compiling: whether TypeScript checks an
+ * object literal against the matching `ExtensionToWebviewMessage` member depends on a
+ * size heuristic over that union, so adding a message can turn such calls into errors.
+ */
+export function dispatchExtensionMessage(message: unknown): void {
 	const messageEvent = new MessageEvent('message', { data: message });
 	window.dispatchEvent(messageEvent);
 }

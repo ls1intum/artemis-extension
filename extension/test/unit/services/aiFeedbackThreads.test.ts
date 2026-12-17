@@ -1,0 +1,166 @@
+import * as vscode from 'vscode';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as assert from 'assert';
+import * as sinon from 'sinon';
+
+import type { AiFeedbackItem } from '@shared/messageContracts';
+
+import { AiFeedbackThreads } from '@extension/services/aiFeedback';
+
+function item(overrides: Partial<AiFeedbackItem>): AiFeedbackItem {
+    return { feedbackId: 1, title: 'Title', detail: 'Detail', hasThread: false, ...overrides };
+}
+
+suite('AiFeedbackThreads', () => {
+    let sandbox: sinon.SinonSandbox;
+    let rootDir: string;
+    let root: vscode.Uri;
+    let createController: sinon.SinonSpy;
+    let createdThreads: vscode.CommentThread[];
+    let threads: AiFeedbackThreads;
+
+    setup(() => {
+        sandbox = sinon.createSandbox();
+        rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'artemis-ai-feedback-'));
+        fs.mkdirSync(path.join(rootDir, 'src'));
+        fs.writeFileSync(path.join(rootDir, 'src', 'Main.java'), 'line 0\nline 1\nline 2 is longer\nline 3\n');
+        root = vscode.Uri.file(rootDir);
+        createdThreads = [];
+        const realCreate = vscode.comments.createCommentController.bind(vscode.comments);
+        createController = sandbox.stub(vscode.comments, 'createCommentController').callsFake((id: string, label: string) => {
+            // The real controller is frozen, so a wrapper records the threads it creates.
+            const controller = realCreate(id, label);
+            const recording = Object.create(controller) as vscode.CommentController;
+            Object.defineProperty(recording, 'createCommentThread', {
+                value: (uri: vscode.Uri, range: vscode.Range, comments: vscode.Comment[]) => {
+                    const thread = controller.createCommentThread(uri, range, comments);
+                    createdThreads.push(thread);
+                    return thread;
+                },
+            });
+            return recording;
+        });
+        threads = new AiFeedbackThreads();
+    });
+
+    teardown(async () => {
+        threads.dispose();
+        sandbox.restore();
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        fs.rmSync(rootDir, { recursive: true, force: true });
+    });
+
+    test('creates one controller with the Artemis AI feedback id and label', async () => {
+        await threads.show(root, [item({ location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+        await threads.show(root, [item({ location: { path: 'src/Main.java', startLine: 1, endLine: 1 } })]);
+
+        sinon.assert.calledOnceWithExactly(createController, 'artemis-ai-feedback', 'Artemis AI feedback');
+    });
+
+    test('a thread covers the referenced lines, collapsed, read-only, with one preview comment', async () => {
+        const ids = await threads.show(root, [item({
+            feedbackId: 9,
+            title: 'Loop bound',
+            detail: 'Check the loop end.',
+            severity: 'high',
+            location: { path: 'src/Main.java', startLine: 1, endLine: 2 },
+        })]);
+
+        assert.deepStrictEqual([...ids], [9]);
+        assert.strictEqual(createdThreads.length, 1);
+        const thread = createdThreads[0];
+        assert.strictEqual(thread.uri.fsPath, vscode.Uri.joinPath(root, 'src/Main.java').fsPath);
+        assert.ok(thread.range.isEqual(new vscode.Range(1, 0, 2, 'line 2 is longer'.length)));
+        assert.strictEqual(thread.canReply, false);
+        assert.strictEqual(thread.label, 'Loop bound');
+        assert.strictEqual(thread.collapsibleState, vscode.CommentThreadCollapsibleState.Collapsed);
+        assert.strictEqual(thread.comments.length, 1);
+        const comment = thread.comments[0];
+        assert.strictEqual(comment.author.name, 'Artemis AI feedback');
+        assert.strictEqual(comment.mode, vscode.CommentMode.Preview);
+        assert.ok(comment.body instanceof vscode.MarkdownString);
+        assert.strictEqual(comment.body.value, '**High**\n\n**Loop bound**\n\nCheck the loop end.');
+        assert.ok(!comment.body.isTrusted);
+    });
+
+    test('an unclassified item has no severity line', async () => {
+        await threads.show(root, [item({ title: 'T', detail: 'D', location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+
+        assert.strictEqual((createdThreads[0].comments[0].body as vscode.MarkdownString).value, '**T**\n\nD');
+    });
+
+    test('an end line past the file is clamped to the last line', async () => {
+        await threads.show(root, [item({ location: { path: 'src/Main.java', startLine: 3, endLine: 40 } })]);
+
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'src/Main.java'));
+        const lastLine = document.lineCount - 1;
+        assert.ok(createdThreads[0].range.isEqual(new vscode.Range(3, 0, lastLine, document.lineAt(lastLine).range.end.character)));
+    });
+
+    test('no thread for a missing file, no location, a start line past the end, or a path outside the root', async () => {
+        const ids = await threads.show(root, [
+            item({ feedbackId: 1, location: { path: 'src/Missing.java', startLine: 0, endLine: 0 } }),
+            item({ feedbackId: 2 }),
+            item({ feedbackId: 3, location: { path: 'src/Main.java', startLine: 99, endLine: 99 } }),
+            item({ feedbackId: 4, location: { path: '../outside.txt', startLine: 0, endLine: 0 } }),
+            item({ feedbackId: 5, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } }),
+        ]);
+
+        assert.deepStrictEqual([...ids], [5]);
+        assert.strictEqual(createdThreads.length, 1);
+    });
+
+    test('show replaces the previous threads', async () => {
+        await threads.show(root, [item({ feedbackId: 1, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+        const first = createdThreads[0];
+        const disposeFirst = sandbox.spy(first, 'dispose');
+
+        await threads.show(root, [item({ feedbackId: 2, location: { path: 'src/Main.java', startLine: 1, endLine: 1 } })]);
+
+        sinon.assert.calledOnce(disposeFirst);
+        assert.strictEqual(await threads.reveal(1), false);
+        assert.strictEqual(await threads.reveal(2), true);
+    });
+
+    test('reveal opens the file with the range selected and expands the thread', async () => {
+        await threads.show(root, [item({ feedbackId: 9, location: { path: 'src/Main.java', startLine: 1, endLine: 2 } })]);
+
+        const revealed = await threads.reveal(9);
+
+        assert.strictEqual(revealed, true);
+        const editor = vscode.window.activeTextEditor;
+        assert.ok(editor);
+        assert.strictEqual(editor.document.uri.fsPath, vscode.Uri.joinPath(root, 'src/Main.java').fsPath);
+        assert.ok(editor.selection.isEqual(new vscode.Selection(1, 0, 2, 'line 2 is longer'.length)));
+        assert.strictEqual(createdThreads[0].collapsibleState, vscode.CommentThreadCollapsibleState.Expanded);
+    });
+
+    test('reveal of an unknown id does nothing', async () => {
+        const showTextDocument = sandbox.spy(vscode.window, 'showTextDocument');
+
+        assert.strictEqual(await threads.reveal(404), false);
+        sinon.assert.notCalled(showTextDocument);
+    });
+
+    test('clear disposes every thread', async () => {
+        await threads.show(root, [item({ feedbackId: 1, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+        const dispose = sandbox.spy(createdThreads[0], 'dispose');
+
+        threads.clear();
+
+        sinon.assert.calledOnce(dispose);
+        assert.strictEqual(await threads.reveal(1), false);
+    });
+
+    test('a clear while show opens files drops that show', async () => {
+        const pending = threads.show(root, [item({ feedbackId: 1, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+        threads.clear();
+
+        const ids = await pending;
+
+        assert.strictEqual(ids.size, 0);
+        assert.strictEqual(createdThreads.length, 0);
+    });
+});

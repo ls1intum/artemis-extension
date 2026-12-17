@@ -252,6 +252,11 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
                 this._broadcaster.broadcast({ type: ExtensionMsg.UpdateNoAiStatus, isNoAiDetected });
             }),
         );
+        if (deps.aiFeedback) {
+            this._disposables.push(deps.aiFeedback.onDidChangeWorkspace(() => {
+                this._broadcaster.broadcast({ type: ExtensionMsg.AiFeedbackWorkspaceChanged });
+            }));
+        }
 
         // 8. Navigation facade — constructed BEFORE the message handler because
         //    the message handler receives the facade as its actionHandler.
@@ -307,6 +312,7 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
             this._liveEngineFeed,
             this._proactivePreference,
             deps.proactiveControl,
+            deps.aiFeedback,
         );
         this._messageHandler.setAuthContextUpdater(this._authContextUpdater);
 

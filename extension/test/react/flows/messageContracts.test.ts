@@ -610,6 +610,29 @@ describe('Message contracts: type guards', () => {
     it('isWebviewMessage rejects the retired cancelOidcLogin command', () => {
         expect(isWebviewMessage({ type: 'command', command: 'cancelOidcLogin' })).toBe(false);
     });
+
+    it('isWebviewMessage requires a payload for the AI feedback commands', () => {
+        const commands = [
+            { command: 'requestAiFeedback', payload: { exerciseId: 5, participationId: 7 } satisfies WebCmd<'requestAiFeedback'>['payload'] },
+            { command: 'loadAiFeedback', payload: { participationId: 7, resultId: 11 } satisfies WebCmd<'loadAiFeedback'>['payload'] },
+            { command: 'revealAiFeedback', payload: { participationId: 7, feedbackId: 3 } satisfies WebCmd<'revealAiFeedback'>['payload'] },
+        ];
+        for (const { command, payload } of commands) {
+            expect(isWebviewMessage({ type: 'command', command, payload })).toBe(true);
+            expect(isWebviewMessage({ type: 'command', command })).toBe(false);
+        }
+    });
+
+    it('isExtensionMessage accepts the AI feedback messages', () => {
+        const messages: ExtensionToWebviewMessage[] = [
+            { type: 'aiFeedbackRequestResult', participationId: 7, outcome: 'unavailable', message: 'm' },
+            { type: 'aiFeedbackItems', participationId: 7, resultId: 11, items: [{ feedbackId: 3, title: 'T', detail: 'D', severity: 'high', location: { path: 'a', startLine: 0, endLine: 1 }, hasThread: true }] },
+            { type: 'aiFeedbackWorkspaceChanged' },
+        ];
+        for (const msg of messages) {
+            expect(isExtensionMessage(msg)).toBe(true);
+        }
+    });
 });
 
 describe('Message contracts: runtime shape validation', () => {
