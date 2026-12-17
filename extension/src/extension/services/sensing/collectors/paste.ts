@@ -161,16 +161,3 @@ export function qualifyPasteCandidate(
         lines: candidate.lines,
     };
 }
-
-/**
- * Full N1 paste detection over one textChange event (thin composition of snapshot +
- * qualification; the live hub calls the two halves separately around its clipboard read).
- */
-export function detectPastes(signal: TextChangeSignal, clipboardText: string | undefined): PasteSignal[] {
-    const candidate = snapshotPasteCandidate(signal);
-    if (candidate === null) {
-        return [];
-    }
-    const paste = qualifyPasteCandidate(candidate, clipboardText);
-    return paste ? [paste] : [];
-}

@@ -3,7 +3,7 @@ export { parseProfileInfo, PROFILE_IRIS } from './auth';
 export type { BuildLogEntry, ParsedBuildError } from './build';
 export { parseBuildLogEntry } from './build';
 export type { AiChoice, ArtemisFeedback, ArtemisParticipation, ArtemisUser, GitTokenKind, VcsAccessTokenOverview } from './core';
-export { aiChoiceOf, parseArtemisFeedback, parseArtemisParticipation, parseArtemisResult, parseArtemisUser } from './core';
+export { aiChoiceOf, parseArtemisParticipation, parseArtemisUser } from './core';
 export { parseCourseExercisesForOverview } from './courseOverview';
 export { ApiError, isIrisCourseDisabled, MalformedResponseError } from './errors';
 export type { IrisHealthStatus } from './iris';

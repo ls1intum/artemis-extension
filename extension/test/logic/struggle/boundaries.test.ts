@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { BoundaryTracker, stateEntryTimes, ticksFor } from '@extension/services/struggle/boundaries/boundaryTracker';
+import { BoundaryTracker } from '@extension/services/struggle/boundaries/boundaryTracker';
+import { SPEC } from '@extension/services/struggle/config';
+
+/** Score ticks t = 10, 20, ... <= duration, the engine's grid. */
+function ticksFor(durationS: number): number[] {
+    const out: number[] = [];
+    for (let t = SPEC.TICK_S; t <= durationS; t += SPEC.TICK_S) { out.push(t); }
+    return out;
+}
 
 describe('tick raster (Python ticks_for port)', () => {
     it('T1a: ticks 10..60 for duration 65', () => {
@@ -28,22 +36,6 @@ describe('event-to-tick assignment (T10 port, incremental)', () => {
         b.ingest('N1', 15);
         expect(b.flagsAt(20, false)).toEqual(['N1']);
         expect(b.flagsAt(30, false)).toEqual([]);
-    });
-});
-
-describe('stateEntryTimes (T8a/T8b port)', () => {
-    const ticks = ticksFor(600);
-    it('T8a: synthetic entry at t=490 when the state spans the warmup end', () => {
-        const state = ticks.map(t => t >= 470 && t <= 530);
-        const { entries, synthetic } = stateEntryTimes(ticks, state, 480);
-        expect(entries).toEqual([490]);
-        expect(synthetic).toEqual([true]);
-    });
-    it('T8b: regular entry after warmup without synthetic flag', () => {
-        const state = ticks.map(t => t >= 490 && t <= 530);
-        const { entries, synthetic } = stateEntryTimes(ticks, state, 480);
-        expect(entries).toEqual([490]);
-        expect(synthetic).toEqual([false]);
     });
 });
 
