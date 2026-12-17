@@ -165,11 +165,6 @@ export function reasonText(reason: EditTraceReason): string {
     return GLOSSARY[reason].text;
 }
 
-export function boundaryText(code: BoundaryType): { text: string; code: string } {
-    const entry = GLOSSARY[code];
-    return { text: entry.text, code: entry.code };
-}
-
 export function discreteText(trigger: 'test-stagnation'): string {
     return GLOSSARY[trigger].text;
 }
