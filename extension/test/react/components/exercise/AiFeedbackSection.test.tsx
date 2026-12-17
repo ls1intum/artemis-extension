@@ -272,18 +272,20 @@ describe('AiFeedbackSection', () => {
     });
 
     describe('result', () => {
-        it('shows the AI score with the not-graded note', () => {
-            renderSection({ results: [athena({ id: 5, successful: true, score: 40 })] });
+        it('shows the AI score in a ring next to the counter', () => {
+            const { container } = renderSection({ results: [athena({ id: 5, successful: true, score: 40 })] });
+            const length = 2 * Math.PI * 24;
+            expect(container.querySelector('circle[stroke-dasharray]')).toHaveAttribute('stroke-dasharray', `${0.4 * length} ${length}`);
+            expect(screen.getByText('not graded')).toBeInTheDocument();
             expect(screen.getByText('40 %')).toBeInTheDocument();
             expect(screen.getByText('AI score')).toBeInTheDocument();
-            expect(screen.getByText('This score does not count toward your grade.')).toBeInTheDocument();
+            expect(screen.getByText('1 of 10 requests used')).toBeInTheDocument();
         });
 
         it('says the feedback is ready when the result has no score', () => {
             renderSection({ results: [athena({ id: 5, successful: true })] });
             expect(screen.getByText('AI feedback ready')).toBeInTheDocument();
             expect(screen.queryByText('AI score')).not.toBeInTheDocument();
-            expect(screen.getByText('This score does not count toward your grade.')).toBeInTheDocument();
         });
 
         it('keeps the earlier successful result next to a later failure', () => {
@@ -294,7 +296,8 @@ describe('AiFeedbackSection', () => {
 
         it('shows no result without a successful request', () => {
             renderSection({ results: [athena({ id: 6, successful: false, score: 10 })] });
-            expect(screen.queryByText('This score does not count toward your grade.')).not.toBeInTheDocument();
+            expect(screen.queryByText('10 %')).not.toBeInTheDocument();
+            expect(screen.queryByText('AI feedback ready')).not.toBeInTheDocument();
         });
 
         it('loads the items of the shown result once', () => {
@@ -352,7 +355,7 @@ describe('AiFeedbackSection', () => {
             expect(commands(vscodeApi, 'loadAiFeedback')).toEqual([]);
         });
 
-        it('lists the items in the given order with chip, title and 1-based location', () => {
+        it('lists the items in the given order with severity, title and 1-based location', () => {
             useExerciseDetailStore.getState().setAiFeedbackItems(5, [
                 item({ feedbackId: 1, severity: 'high', title: 'The swap loses a value', location: { path: 'src/BubbleSort.java', startLine: 15, endLine: 16 } }),
                 item({ feedbackId: 2, severity: 'medium', title: 'Inner loop compares again', location: { path: 'src/BubbleSort.java', startLine: 13, endLine: 13 } }),
@@ -362,11 +365,23 @@ describe('AiFeedbackSection', () => {
             renderSection({ results: [athena({ id: 5, successful: true })] });
             const items = screen.getAllByRole('listitem');
             expect(items.map((li) => li.textContent)).toEqual([
-                'HighThe swap loses a valuesrc/BubbleSort.java:16-17',
-                'MediumInner loop compares againsrc/BubbleSort.java:14',
-                'LowComment is vague',
+                'The swap loses a valueBubbleSort.java, lines 16-17',
+                'Inner loop compares againBubbleSort.java, line 14',
+                'Comment is vague',
                 'General remark',
             ]);
+            expect(items.map((li) => li.querySelector('[aria-label]')?.getAttribute('aria-label') ?? null))
+                .toEqual(['High', 'Medium', 'Low', null]);
+            expect(screen.getByText('BubbleSort.java, lines 16-17')).toHaveAttribute('title', 'src/BubbleSort.java');
+            expect(screen.getByText('4 hints')).toBeInTheDocument();
+        });
+
+        it('leads a whole-file item with its detail and names the file', () => {
+            useExerciseDetailStore.getState().setAiFeedbackItems(5, [
+                item({ feedbackId: 1, title: 'File src/Client.java', detail: 'Move the parsing out of main.\nIt is hard to test there.' }),
+            ]);
+            renderSection({ results: [athena({ id: 5, successful: true })] });
+            expect(screen.getByRole('listitem').textContent).toBe('Move the parsing out of main.Client.java, whole file');
         });
 
         it('reveals the thread of an item that has one', () => {

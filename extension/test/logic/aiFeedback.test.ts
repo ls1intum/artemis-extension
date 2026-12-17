@@ -7,6 +7,7 @@ import {
     parseFeedbackReference,
     severityRank,
     sortBySeverity,
+    wholeFilePath,
     withAthenaResult,
 } from '@shared/utils/aiFeedback';
 
@@ -125,6 +126,26 @@ describe('aiFeedbackTitle', () => {
     it('trims the whole title', () => {
         expect(aiFeedbackTitle('Plain ')).toBe('Plain');
         expect(aiFeedbackTitle('NonGradedFeedbackSuggestion: X  ')).toBe('X');
+    });
+
+    it('drops inline markdown marks and keeps link text', () => {
+        expect(aiFeedbackTitle('NonGradedFeedbackSuggestion: Implement **performSort** first [see docs](http://example.com)'))
+            .toBe('Implement performSort first see docs');
+        expect(aiFeedbackTitle('Use `List.sort` and __not__ a copy')).toBe('Use List.sort and not a copy');
+        expect(aiFeedbackTitle('snake_case_name stays')).toBe('snake_case_name stays');
+        expect(aiFeedbackTitle('*fast path* and _slow_ [docs](https://example.com/a_(b))')).toBe('fast path and slow docs');
+        expect(aiFeedbackTitle('2 * 3 * 4 stays')).toBe('2 * 3 * 4 stays');
+        expect(aiFeedbackTitle('Call `__init__` and **then** `*args*`')).toBe('Call __init__ and then *args*');
+        expect(aiFeedbackTitle('Use `` a`_b_` `` now')).toBe('Use a`_b_` now');
+        expect(aiFeedbackTitle('Use ``  code  `` now')).toBe('Use  code  now');
+    });
+});
+
+describe('wholeFilePath', () => {
+    it('reads the path of a whole-file title', () => {
+        expect(wholeFilePath('File src/de/tum/Client.java')).toBe('src/de/tum/Client.java');
+        expect(wholeFilePath('File src/Java Sources/Main.java')).toBe('src/Java Sources/Main.java');
+        expect(wholeFilePath('The swap loses a value')).toBeUndefined();
     });
 });
 

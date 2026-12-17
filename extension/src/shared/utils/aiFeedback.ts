@@ -61,8 +61,38 @@ export function parseFeedbackReference(
     return { path: reference.slice('file:'.length, split), startLine, endLine };
 }
 
+/**
+ * Titles are model output that often carries inline markdown. Both the view and the comment
+ * thread label show plain text, so links keep their text and emphasis and code lose their marks.
+ */
 export function aiFeedbackTitle(text: string | undefined): string {
-    return (text ?? '').replace(SUGGESTION_PREFIX, '').trim();
+    // Odd parts are code spans, whose contents stay as written (`__init__`). A span in double
+    // backticks may contain a single one.
+    return (text ?? '')
+        .replace(SUGGESTION_PREFIX, '')
+        .split(/(``.+?``|`[^`]*`)/)
+        .map((part, i) => (i % 2 === 1 ? stripCodeDelimiters(part) : part
+            .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+            .replace(/(\*\*|__)(.+?)\1/g, '$2')
+            .replace(/(?<![\w*])\*(?!\s)([^*]+?)\*(?![\w*])/g, '$1')
+            .replace(/(?<!\w)_(?!\s)([^_]+?)_(?!\w)/g, '$1')))
+        .join('')
+        .trim();
+}
+
+/** Markdown drops one padding space on each side of a double-backtick span, and only that. */
+function stripCodeDelimiters(span: string): string {
+    if (!span.startsWith('``')) { return span.slice(1, -1); }
+    const inner = span.slice(2, -2);
+    return inner.length > 1 && inner.startsWith(' ') && inner.endsWith(' ') ? inner.slice(1, -1) : inner;
+}
+
+/**
+ * Artemis titles a suggestion about a whole file `File <path>` and gives it no reference. Only a
+ * suggestion with a line keeps Athena's own title, so callers check the location first.
+ */
+export function wholeFilePath(title: string): string | undefined {
+    return /^File (.+)$/.exec(title)?.[1];
 }
 
 export function severityRank(severity: string | undefined): number {

@@ -6,6 +6,7 @@ import type { AiFeedbackItem } from '@shared/messageContracts';
 import type { AiFeedbackSeverity } from '@shared/utils/aiFeedback';
 
 const LABEL = 'Artemis AI feedback';
+const AUTHOR = 'AI feedback (not graded)';
 const SEVERITY_LABEL: Record<AiFeedbackSeverity, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 /**
  * Schemes whose paths node `fs` on the extension host reaches. In a remote window (WSL, SSH,
@@ -34,7 +35,7 @@ export class AiFeedbackThreads implements vscode.Disposable {
             if (!place) { continue; }
             const thread = this._controller.createCommentThread(place.uri, place.range, [toComment(item)]);
             thread.canReply = false;
-            thread.label = item.title;
+            thread.label = item.severity ? `${SEVERITY_LABEL[item.severity]}: ${item.title}` : item.title;
             thread.collapsibleState = vscode.CommentThreadCollapsibleState.Collapsed;
             this._threads.set(item.feedbackId, thread);
         }
@@ -102,10 +103,7 @@ async function isInside(root: vscode.Uri, uri: vscode.Uri): Promise<boolean> {
     }
 }
 
-/** Title, severity and detail are model output, so they render as plain text. */
+/** The thread label carries severity and title. The detail is model output, so it renders as plain text. */
 function toComment(item: AiFeedbackItem): vscode.Comment {
-    const body = new vscode.MarkdownString();
-    if (item.severity) { body.appendMarkdown('**').appendText(SEVERITY_LABEL[item.severity]).appendMarkdown('**\n\n'); }
-    body.appendMarkdown('**').appendText(item.title).appendMarkdown('**\n\n').appendText(item.detail);
-    return { author: { name: LABEL }, body, mode: vscode.CommentMode.Preview };
+    return { author: { name: AUTHOR }, body: new vscode.MarkdownString().appendText(item.detail), mode: vscode.CommentMode.Preview };
 }

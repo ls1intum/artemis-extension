@@ -74,21 +74,22 @@ suite('AiFeedbackThreads', () => {
         assert.strictEqual(thread.uri.fsPath, vscode.Uri.joinPath(root, 'src/Main.java').fsPath);
         assert.ok(thread.range.isEqual(new vscode.Range(1, 0, 2, 'line 2 is longer'.length)));
         assert.strictEqual(thread.canReply, false);
-        assert.strictEqual(thread.label, 'Loop bound');
+        assert.strictEqual(thread.label, 'High: Loop bound');
         assert.strictEqual(thread.collapsibleState, vscode.CommentThreadCollapsibleState.Collapsed);
         assert.strictEqual(thread.comments.length, 1);
         const comment = thread.comments[0];
-        assert.strictEqual(comment.author.name, 'Artemis AI feedback');
+        assert.strictEqual(comment.author.name, 'AI feedback (not graded)');
         assert.strictEqual(comment.mode, vscode.CommentMode.Preview);
         assert.ok(comment.body instanceof vscode.MarkdownString);
-        assert.strictEqual(comment.body.value, '**High**\n\n**Loop&nbsp;bound**\n\nCheck&nbsp;the&nbsp;loop&nbsp;end.');
+        assert.strictEqual(comment.body.value, 'Check&nbsp;the&nbsp;loop&nbsp;end.');
         assert.ok(!comment.body.isTrusted);
     });
 
-    test('an unclassified item has no severity line', async () => {
+    test('an unclassified item has no severity in its label', async () => {
         await threads.show(root, [item({ title: 'T', detail: 'D', location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
 
-        assert.strictEqual((createdThreads[0].comments[0].body as vscode.MarkdownString).value, '**T**\n\nD');
+        assert.strictEqual(createdThreads[0].label, 'T');
+        assert.strictEqual((createdThreads[0].comments[0].body as vscode.MarkdownString).value, 'D');
     });
 
     test('an end line past the file is clamped to the last line', async () => {
@@ -245,22 +246,15 @@ suite('AiFeedbackThreads', () => {
         }
     });
 
-    test('markdown in the title, severity and detail renders as plain text', async () => {
+    test('markdown in the detail renders as plain text', async () => {
         await threads.show(root, [item({
-            title: '**bold** [x](http://a)',
             detail: 'See [link](command:evil) and `code`',
-            severity: 'low',
             location: { path: 'src/Main.java', startLine: 0, endLine: 0 },
         })]);
 
         const body = createdThreads[0].comments[0].body as vscode.MarkdownString;
-        const expected = new vscode.MarkdownString()
-            .appendMarkdown('**').appendText('Low').appendMarkdown('**\n\n')
-            .appendMarkdown('**').appendText('**bold** [x](http://a)').appendMarkdown('**\n\n')
-            .appendText('See [link](command:evil) and `code`');
-        assert.strictEqual(body.value, expected.value);
-        assert.ok(!body.value.includes('[x](http://a)'), body.value);
-        assert.ok(!body.value.includes('**bold**'), body.value);
+        assert.strictEqual(body.value, new vscode.MarkdownString().appendText('See [link](command:evil) and `code`').value);
+        assert.ok(!body.value.includes('[link](command:evil)'), body.value);
         assert.ok(!body.isTrusted);
     });
 
