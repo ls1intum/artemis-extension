@@ -94,9 +94,29 @@ suite('AiFeedbackThreads', () => {
     test('an end line past the file is clamped to the last line', async () => {
         await threads.show(root, [item({ location: { path: 'src/Main.java', startLine: 3, endLine: 40 } })]);
 
-        const document = await vscode.workspace.openTextDocument(vscode.Uri.joinPath(root, 'src/Main.java'));
-        const lastLine = document.lineCount - 1;
-        assert.ok(createdThreads[0].range.isEqual(new vscode.Range(3, 0, lastLine, document.lineAt(lastLine).range.end.character)));
+        // The file ends in a newline, so its last line is the empty line 4.
+        assert.ok(createdThreads[0].range.isEqual(new vscode.Range(3, 0, 4, 0)));
+    });
+
+    test('a CRLF file ends a line before its carriage return', async () => {
+        fs.writeFileSync(path.join(rootDir, 'src', 'Crlf.java'), 'first\r\nsecond line\r\nthird');
+
+        await threads.show(root, [item({ location: { path: 'src/Crlf.java', startLine: 0, endLine: 1 } })]);
+
+        assert.ok(createdThreads[0].range.isEqual(new vscode.Range(0, 0, 1, 'second line'.length)));
+    });
+
+    test('building threads opens no document', async () => {
+        const opened: string[] = [];
+        const subscription = vscode.workspace.onDidOpenTextDocument(document => opened.push(document.uri.fsPath));
+        try {
+            const ids = await threads.show(root, [item({ feedbackId: 1, location: { path: 'src/Main.java', startLine: 0, endLine: 1 } })]);
+
+            assert.deepStrictEqual([...ids], [1]);
+        } finally {
+            subscription.dispose();
+        }
+        assert.ok(!opened.includes(vscode.Uri.joinPath(root, 'src/Main.java').fsPath), `opened: ${JSON.stringify(opened)}`);
     });
 
     test('no thread for a missing file, no location, a start line past the end, or a path outside the root', async () => {

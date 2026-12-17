@@ -44,16 +44,22 @@ export interface AiFeedbackServiceDeps {
 
 /**
  * Requests AI feedback and shows the items of a result as comment threads. The threads belong
- * to the open workspace repository, not to the exercise a view shows, so they go away only when
- * the workspace changes.
+ * to the open workspace repository, not to the exercise a view shows: a newer load for the
+ * workspace repository replaces them, a workspace change clears them, and a load for any other
+ * repository leaves them alone.
  */
 export class AiFeedbackService implements vscode.Disposable {
     private readonly _onDidChangeWorkspace = new vscode.EventEmitter<void>();
     /** Fires after every workspace exercise or folder change, once the threads are cleared. */
     public readonly onDidChangeWorkspace = this._onDidChangeWorkspace.event;
     private readonly _subscriptions: vscode.Disposable[] = [];
-    /** Bumped by every load and clear, so a load that outlives either leaves the threads alone. */
-    private _generation = 0;
+    /** Numbers every load in call order. */
+    private _loadCalls = 0;
+    /**
+     * Loads numbered at or below this may no longer touch the threads. Raised by a clear and by
+     * a load for the workspace repository, never by a load for another repository.
+     */
+    private _staleThrough = 0;
     private _unavailableShown = false;
 
     constructor(private readonly _deps: AiFeedbackServiceDeps) { }
@@ -81,7 +87,7 @@ export class AiFeedbackService implements vscode.Disposable {
 
     /** Lines in the returned items are 0-based. */
     public async loadItems(participationId: number, resultId: number, repositoryUri: string | undefined): Promise<AiFeedbackItem[]> {
-        const generation = ++this._generation;
+        const call = ++this._loadCalls;
         const feedbacks = sortBySeverity(await this._deps.api.getResultDetails(participationId, resultId));
         const items = await Promise.all(feedbacks
             .filter((feedback): feedback is FeedbackSummary & { id: number } => feedback.id !== undefined)
@@ -89,7 +95,8 @@ export class AiFeedbackService implements vscode.Disposable {
 
         const root = this._deps.getWorkspaceRoot();
         if (!root || !repositoryUri || !(await this._isWorkspaceRepository(repositoryUri))) { return items; }
-        if (generation !== this._generation) { return items; }
+        if (call <= this._staleThrough) { return items; }
+        this._staleThrough = call - 1;
         const withThread = await this._deps.threads.show(root, items);
         return items.map((item) => ({ ...item, hasThread: withThread.has(item.feedbackId) }));
     }
@@ -101,7 +108,7 @@ export class AiFeedbackService implements vscode.Disposable {
     }
 
     public clearThreads(): void {
-        this._generation++;
+        this._staleThrough = this._loadCalls;
         this._deps.threads.clear();
     }
 

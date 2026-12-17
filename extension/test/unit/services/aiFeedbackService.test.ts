@@ -284,6 +284,22 @@ suite('AiFeedbackService', () => {
             assert.deepStrictEqual(firstItems.map(i => [i.feedbackId, i.hasThread]), [[1, false]]);
         });
 
+        test('a load for another repository does not cancel a matching load in flight', async () => {
+            let releaseMatching!: (value: FeedbackSummary[]) => void;
+            api.getResultDetails.onFirstCall().returns(new Promise<FeedbackSummary[]>(resolve => { releaseMatching = resolve; }));
+            api.getResultDetails.onSecondCall().resolves([feedbacks[0]]);
+
+            const matching = service.loadItems(7, 11, REPO);
+            const other = await service.loadItems(8, 12, 'https://artemis.example/git/prog1/prog1-other.git');
+            releaseMatching([feedbacks[3]]);
+            const matchingItems = await matching;
+
+            assert.ok(other.every(i => !i.hasThread));
+            sinon.assert.calledOnce(threads.show);
+            assert.deepStrictEqual(threads.show.firstCall.args[1].map((i: AiFeedbackItem) => i.feedbackId), [4]);
+            assert.deepStrictEqual(matchingItems.map(i => [i.feedbackId, i.hasThread]), [[4, true]]);
+        });
+
         test('clearThreads during a load drops its thread update', async () => {
             let release!: (value: FeedbackSummary[]) => void;
             api.getResultDetails.returns(new Promise<FeedbackSummary[]>(resolve => { release = resolve; }));

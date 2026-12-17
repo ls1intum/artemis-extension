@@ -60,15 +60,17 @@ export class AiFeedbackThreads implements vscode.Disposable {
         const uri = vscode.Uri.joinPath(root, location.path);
         // The path comes from the server; a `..` segment must not reach a file outside the repository.
         if (!uri.path.startsWith(`${root.path.replace(/\/$/, '')}/`)) { return undefined; }
-        let document: vscode.TextDocument;
+        // Read, not opened: opening fires onDidOpenTextDocument, and the session recorder would
+        // record a file open the student never made.
+        let lines: string[];
         try {
-            document = await vscode.workspace.openTextDocument(uri);
+            lines = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)).split(/\r?\n/);
         } catch {
             return undefined;
         }
-        if (location.startLine >= document.lineCount) { return undefined; }
-        const endLine = Math.min(location.endLine, document.lineCount - 1);
-        return { uri, range: new vscode.Range(new vscode.Position(location.startLine, 0), document.lineAt(endLine).range.end) };
+        if (location.startLine >= lines.length) { return undefined; }
+        const endLine = Math.min(location.endLine, lines.length - 1);
+        return { uri, range: new vscode.Range(location.startLine, 0, endLine, lines[endLine].length) };
     }
 }
 
