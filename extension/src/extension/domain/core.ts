@@ -134,9 +134,12 @@ export function parseArtemisParticipation(data: unknown): ArtemisParticipation {
  * never the secret. `repositoryUri` is what ties an entry to a participation,
  * which is the only way to learn the id needed to revoke it.
  */
+export type GitTokenKind = 'student' | 'staff';
+
 export interface VcsAccessTokenOverview {
     id: number;
-    tokenType: string;
+    /** A student token belongs to a participation, a staff token to a repository of an exercise. */
+    kind: GitTokenKind;
     exerciseId?: number;
     repositoryUri?: string;
 }

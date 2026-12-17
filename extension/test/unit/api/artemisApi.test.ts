@@ -359,7 +359,7 @@ suite('Artemis API Service Test Suite', () => {
         const participationId = 1;
         const mockToken = 'vcs-token';
         global.fetch = async (url: any, options: any) => {
-            assert.ok(url.includes('/api/account/participation-vcs-access-token'));
+            assert.ok(url.includes('/api/account/student-git-token?participationId=1'));
             assert.strictEqual(options.method, 'GET');
             return {
                 ok: true,
@@ -376,7 +376,7 @@ suite('Artemis API Service Test Suite', () => {
         const participationId = 1;
         const mockToken = 'new-vcs-token';
         global.fetch = async (url: any, options: any) => {
-            assert.ok(url.includes('/api/account/participation-vcs-access-token'));
+            assert.ok(url.includes('/api/account/student-git-token?participationId=1'));
             assert.strictEqual(options.method, 'PUT');
             return {
                 ok: true,
@@ -387,6 +387,91 @@ suite('Artemis API Service Test Suite', () => {
 
         const token = await apiService.createVcsAccessToken(participationId);
         assert.strictEqual(token, mockToken);
+    });
+
+    suite('git token endpoints of a server from before the rename', () => {
+        /** Answers the current endpoints with 404, as a server without them does. */
+        function legacyServer(answer: (url: string, options: any) => any): string[] {
+            const urls: string[] = [];
+            global.fetch = async (url: any, options: any) => {
+                urls.push(String(url));
+                if (/student-git-token|git-tokens/.test(String(url)) && !String(url).includes('vcs-access')) {
+                    return { ok: false, status: 404, statusText: 'Not Found', text: async () => '' } as any;
+                }
+                return answer(String(url), options);
+            };
+            return urls;
+        }
+
+        test('reads and creates the token on the legacy path', async () => {
+            const urls = legacyServer((_url, options) => ({ ok: true, status: 200, text: async () => `${options.method}-token` }));
+
+            assert.strictEqual(await apiService.getVcsAccessToken(4), 'GET-token');
+            assert.strictEqual(await apiService.createVcsAccessToken(4), 'PUT-token');
+            assert.deepStrictEqual(urls.map((u) => u.replace(/^https?:\/\/[^/]+/, '')), [
+                '/api/account/student-git-token?participationId=4',
+                '/api/account/participation-vcs-access-token?participationId=4',
+                '/api/account/student-git-token?participationId=4',
+                '/api/account/participation-vcs-access-token?participationId=4',
+            ]);
+        });
+
+        test('lists legacy tokens with their kind and revokes with the legacy type', async () => {
+            const urls = legacyServer(() => ({
+                ok: true,
+                status: 200,
+                json: async () => [
+                    { id: 1, tokenType: 'PARTICIPATION', exerciseId: 3, repositoryUri: 'https://a/git/x.git' },
+                    { id: 2, tokenType: 'REPOSITORY', exerciseId: 3 },
+                    { id: 3, tokenType: 'UNKNOWN' },
+                ],
+                text: async () => '',
+            }));
+
+            const tokens = await apiService.listVcsAccessTokens();
+            await apiService.revokeVcsAccessToken(1, 'student');
+
+            assert.deepStrictEqual(tokens, [
+                { id: 1, kind: 'student', exerciseId: 3, repositoryUri: 'https://a/git/x.git' },
+                { id: 2, kind: 'staff', exerciseId: 3, repositoryUri: undefined },
+            ]);
+            assert.ok(urls[1].endsWith('/api/programming/vcs-access-tokens'));
+            assert.ok(urls[3].endsWith('/api/programming/vcs-access-tokens/1?tokenType=PARTICIPATION'));
+        });
+    });
+
+    test('lists current git tokens with their kind and revokes with the current type', async () => {
+        const urls: string[] = [];
+        global.fetch = async (url: any) => {
+            urls.push(String(url));
+            return {
+                ok: true,
+                status: url.includes('/git-tokens/') ? 204 : 200,
+                json: async () => [
+                    { id: 1, tokenType: 'STUDENT', exerciseId: 3, repositoryUri: 'https://a/git/x.git' },
+                    { id: 2, tokenType: 'STAFF', exerciseId: 3, repositoryUri: 'https://a/git/y.git' },
+                ],
+            } as any;
+        };
+
+        const tokens = await apiService.listVcsAccessTokens();
+        await apiService.revokeVcsAccessToken(2, 'staff');
+
+        assert.deepStrictEqual(tokens.map((t) => [t.id, t.kind]), [[1, 'student'], [2, 'staff']]);
+        assert.deepStrictEqual(urls.length, 2);
+        assert.ok(urls[0].endsWith('/api/programming/git-tokens'));
+        assert.ok(urls[1].endsWith('/api/programming/git-tokens/2?tokenType=STAFF'));
+    });
+
+    test('does not try the legacy path after an error other than 404', async () => {
+        let calls = 0;
+        global.fetch = async () => {
+            calls++;
+            return { ok: false, status: 500, statusText: 'Server Error', text: async () => '' } as any;
+        };
+
+        await assert.rejects(apiService.getVcsAccessToken(4));
+        assert.strictEqual(calls, 1);
     });
 
     test('should start exercise participation', async () => {
@@ -1006,16 +1091,18 @@ suite('Artemis API Service Test Suite', () => {
         let attempt = 0;
         const createdToken = 'created-token';
 
-        global.fetch = async (url: any) => {
+        // A current server without a token: both reads answer 404, then the current create succeeds.
+        global.fetch = async (url: any, options: any) => {
             attempt++;
-            if (attempt === 1) {
+            if (options.method === 'GET') {
                 return {
                     ok: false,
                     status: 404,
                     statusText: 'Not Found'
                 } as any;
             }
-            assert.ok(url.includes(`/participation-vcs-access-token?participationId=${participationId}`));
+            assert.ok(url.includes(`/student-git-token?participationId=${participationId}`));
+            assert.strictEqual(options.method, 'PUT');
             return {
                 ok: true,
                 status: 200,
@@ -1024,7 +1111,7 @@ suite('Artemis API Service Test Suite', () => {
         };
 
         const token = await apiService.getOrCreateVcsAccessToken(participationId);
-        assert.strictEqual(attempt, 2);
+        assert.strictEqual(attempt, 3);
         assert.strictEqual(token, createdToken);
     });
 

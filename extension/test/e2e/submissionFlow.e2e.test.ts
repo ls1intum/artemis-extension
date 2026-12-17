@@ -81,21 +81,22 @@ class ArtemisTestClient extends ArtemisTestClientBase {
         return response.json() as Promise<any>;
     }
 
+    /** Current servers name the endpoint `student-git-token`, older ones `participation-vcs-access-token` (ls1intum/Artemis#14890). */
     async getVcsAccessToken(participationId: number): Promise<string> {
-        let response = await fetch(
-            `${this.baseUrl}/api/account/participation-vcs-access-token?participationId=${participationId}`,
-            { method: 'GET', headers: this.getHeaders() },
-        );
-        if (response.ok) {
-            return response.text();
+        const paths = ['student-git-token', 'participation-vcs-access-token'];
+        let response: Response | undefined;
+        for (const method of ['GET', 'PUT']) {
+            for (const path of paths) {
+                response = await fetch(
+                    `${this.baseUrl}/api/account/${path}?participationId=${participationId}`,
+                    { method, headers: this.getHeaders() },
+                );
+                if (response.ok) {
+                    return response.text();
+                }
+            }
         }
-
-        response = await fetch(
-            `${this.baseUrl}/api/account/participation-vcs-access-token?participationId=${participationId}`,
-            { method: 'PUT', headers: this.getHeaders() },
-        );
-        assert.ok(response.ok, `getVcsAccessToken (PUT fallback) failed: ${response.status}`);
-        return response.text();
+        assert.fail(`getVcsAccessToken failed: ${response?.status}`);
     }
 
     /**

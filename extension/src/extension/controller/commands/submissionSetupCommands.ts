@@ -191,12 +191,12 @@ export class SubmissionSetupCommands {
         const tokens = await this.context.artemisApi.listVcsAccessTokens();
         const target = normalizeRepositoryUrl(participation.repositoryUri);
         const existing = tokens.find(t =>
-            t.tokenType === 'PARTICIPATION'
+            t.kind === 'student'
             && t.repositoryUri !== undefined
             && normalizeRepositoryUrl(t.repositoryUri) === target);
 
         if (existing) {
-            await this.context.artemisApi.revokeVcsAccessToken(existing.id, 'PARTICIPATION');
+            await this.context.artemisApi.revokeVcsAccessToken(existing.id, 'student');
         }
         try {
             return await this.context.artemisApi.createVcsAccessToken(participation.participationId);
