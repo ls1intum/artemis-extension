@@ -74,6 +74,11 @@ interface ExerciseDetailState {
     aiFeedbackLoadRequested: Record<number, true>;
     /** Result ids whose item load failed. Emptied with `aiFeedbackLoadRequested`. */
     aiFeedbackLoadFailed: Record<number, true>;
+    /**
+     * Athena updates that arrived before any exercise data. A panel's init is built after an
+     * awaited workspace detection, so its result can arrive first. Emptied by `setExerciseData`.
+     */
+    pendingAthenaResults: ResultSummary[];
 
     setExerciseData: (data: ExerciseDetailsResponse, hideDeveloperTools: boolean, repoStatus?: RepoStatus) => void;
     setError: (error: string | null) => void;
@@ -101,9 +106,8 @@ interface ExerciseDetailState {
  * placeholder. Per participation the results are the union by id, and for an id in both the final
  * result (with `successful` set) wins over a placeholder; otherwise the snapshot's entry wins.
  */
-function withLiveAthenaResults(data: ExerciseDetailsResponse, previous: ExerciseDetailsResponse | null): ExerciseDetailsResponse {
-    const live = previous?.athenaResultsByParticipationId;
-    if (!live) { return data; }
+function withLiveAthenaResults(data: ExerciseDetailsResponse, live: Record<number, ResultSummary[]> | undefined): ExerciseDetailsResponse {
+    if (!live || Object.keys(live).length === 0) { return data; }
     const merged: Record<number, ResultSummary[]> = { ...data.athenaResultsByParticipationId };
     for (const [key, current] of Object.entries(live)) {
         const participationId = Number(key);
@@ -117,6 +121,18 @@ function withLiveAthenaResults(data: ExerciseDetailsResponse, previous: Exercise
         merged[participationId] = [...fromSnapshot, ...current.filter((r) => r.id !== undefined && !snapshotIds.has(r.id))];
     }
     return { ...data, athenaResultsByParticipationId: merged };
+}
+
+/** Groups early Athena updates by participation, keeping only participations of `data`. */
+function pendingByParticipation(pending: readonly ResultSummary[], data: ExerciseDetailsResponse): Record<number, ResultSummary[]> {
+    const participationIds = new Set((data.exercise?.studentParticipations ?? []).map((p) => p.id));
+    const grouped: Record<number, ResultSummary[]> = {};
+    for (const result of pending) {
+        const participationId = result.participationId;
+        if (participationId === undefined || !participationIds.has(participationId)) { continue; }
+        grouped[participationId] = withAthenaResult(grouped[participationId] ?? [], result);
+    }
+    return grouped;
 }
 
 function findParticipationForResult(
@@ -154,6 +170,7 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
             aiFeedbackItems: {},
             aiFeedbackLoadRequested: {},
             aiFeedbackLoadFailed: {},
+            pendingAthenaResults: [],
 
             setExerciseData: (data, hideDeveloperTools, repoStatus) => {
                 // An init that carries no status is saying nothing about the workspace, not saying
@@ -167,7 +184,10 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                 const sameExercise = previous.exerciseData?.exercise?.id === undefined
                     || previous.exerciseData.exercise.id === data.exercise?.id;
                 set({
-                    exerciseData: sameExercise ? withLiveAthenaResults(data, previous.exerciseData) : data,
+                    exerciseData: withLiveAthenaResults(data, previous.exerciseData
+                        ? (sameExercise ? previous.exerciseData.athenaResultsByParticipationId : undefined)
+                        : pendingByParticipation(previous.pendingAthenaResults, data)),
+                    pendingAthenaResults: [],
                     hideDeveloperTools,
                     isLoading: false,
                     error: null,
@@ -265,7 +285,11 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
             upsertAthenaResult: (result) => {
                 const state = get();
                 const participationId = result.participationId;
-                if (!state.exerciseData || participationId === undefined) {
+                if (participationId === undefined) {
+                    return;
+                }
+                if (!state.exerciseData) {
+                    set({ pendingAthenaResults: withAthenaResult(state.pendingAthenaResults, result) }, false, 'upsertAthenaResult');
                     return;
                 }
                 const byParticipation = state.exerciseData.athenaResultsByParticipationId ?? {};
@@ -369,8 +393,9 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                 }), false, 'markAiFeedbackLoadRequested');
             },
 
+            // A queued second load can fail after the first one delivered the items; those items stand.
             markAiFeedbackLoadFailed: (resultId) => {
-                set((state) => ({
+                set((state) => (state.aiFeedbackItems[resultId] !== undefined ? {} : {
                     aiFeedbackLoadFailed: { ...state.aiFeedbackLoadFailed, [resultId]: true },
                 }), false, 'markAiFeedbackLoadFailed');
             },

@@ -17,7 +17,7 @@ const FS_SCHEMES: ReadonlySet<string> = new Set(['file', 'vscode-remote']);
 export class AiFeedbackThreads implements vscode.Disposable {
     private readonly _controller = vscode.comments.createCommentController('artemis-ai-feedback', LABEL);
     private _threads = new Map<number, vscode.CommentThread>();
-    /** Root the current threads were placed under. `reveal` checks against it again, since a file can become a symlink after `show`. */
+    /** Root of the current threads. `reveal` checks against it again, because a file can turn into a symlink after `show`. */
     private _root: vscode.Uri | undefined;
     /** Bumped by every show and clear, so a show that outlives either creates nothing. */
     private _version = 0;

@@ -189,6 +189,45 @@ describe('useExerciseDetailStore', () => {
 			expect(athenaOf(11)?.map((r) => r.id)).toEqual([6]);
 		});
 
+		it('keeps an Athena update that arrives before the first init', () => {
+			const participation = makeParticipation({ id: 10 });
+			useExerciseDetailStore.getState().upsertAthenaResult(athena({ id: 5, successful: true, score: 70 }));
+
+			useExerciseDetailStore.getState().setExerciseData(
+				makeExerciseData({ exercise: { id: 1, studentParticipations: [participation] }, athenaResultsByParticipationId: {} }),
+				false,
+			);
+
+			expect(athenaOf(10)).toEqual([expect.objectContaining({ id: 5, successful: true, score: 70 })]);
+			expect(useExerciseDetailStore.getState().pendingAthenaResults).toEqual([]);
+		});
+
+		it('an early placeholder does not replace the final result of the init snapshot', () => {
+			useExerciseDetailStore.getState().upsertAthenaResult(athena({ id: 5, successful: undefined, score: undefined }));
+
+			useExerciseDetailStore.getState().setExerciseData(
+				makeExerciseData({
+					exercise: { id: 1, studentParticipations: [makeParticipation({ id: 10 })] },
+					athenaResultsByParticipationId: { 10: [athena({ id: 5, successful: true, score: 80 })] },
+				}),
+				false,
+			);
+
+			expect(athenaOf(10)).toEqual([expect.objectContaining({ id: 5, successful: true, score: 80 })]);
+		});
+
+		it('drops an early Athena update of a participation the loaded exercise does not have', () => {
+			useExerciseDetailStore.getState().upsertAthenaResult(athena({ id: 5, participationId: 77, successful: true }));
+
+			useExerciseDetailStore.getState().setExerciseData(
+				makeExerciseData({ exercise: { id: 1, studentParticipations: [makeParticipation({ id: 10 })] } }),
+				false,
+			);
+
+			expect(athenaOf(77)).toBeUndefined();
+			expect(useExerciseDetailStore.getState().pendingAthenaResults).toEqual([]);
+		});
+
 		it('a different exercise replaces the Athena results', () => {
 			load(1, { 10: [athena({ id: 5, successful: true })] });
 
@@ -244,6 +283,13 @@ describe('useExerciseDetailStore', () => {
 			useExerciseDetailStore.getState().markAiFeedbackLoadFailed(6);
 			useExerciseDetailStore.getState().setAiFeedbackItems(5, []);
 			expect(useExerciseDetailStore.getState().aiFeedbackLoadFailed).toEqual({ 6: true });
+		});
+
+		it('markAiFeedbackLoadFailed ignores a result whose items are loaded', () => {
+			const store = useExerciseDetailStore.getState();
+			store.setAiFeedbackItems(5, []);
+			store.markAiFeedbackLoadFailed(5);
+			expect(useExerciseDetailStore.getState().aiFeedbackLoadFailed).toEqual({});
 		});
 
 		it('clearAiFeedbackItems empties items and load guard and keeps the request state', () => {

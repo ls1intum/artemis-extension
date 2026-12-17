@@ -1297,6 +1297,20 @@ describe('ExerciseDetailView', () => {
 			expect(screen.getByText('Loading AI feedback...')).toBeInTheDocument();
 		});
 
+		it('shows an Athena result whose update arrived before the init', () => {
+			render(<ExerciseDetailView vscodeApi={createMockVsCodeApi()} />);
+			// The websocket hook is mocked in this file; it routes athenaResult updates to this action.
+			act(() => {
+				useExerciseDetailStore.getState().upsertAthenaResult(
+					{ id: 11, participationId: 99, assessmentType: 'AUTOMATIC_ATHENA', successful: true, score: 70 },
+				);
+			});
+			act(() => {
+				dispatchExtensionMessage({ type: ExtensionMsg.ExerciseDetailInit, exerciseData: aiFeedbackData(), hideDeveloperTools: false });
+			});
+			expect(screen.getByText('70 %')).toBeInTheDocument();
+		});
+
 		it('keeps the request running on an accepted reply', async () => {
 			const mockApi = renderView(aiFeedbackData());
 			await userEvent.click(screen.getByRole('button', { name: 'Request AI feedback' }));
