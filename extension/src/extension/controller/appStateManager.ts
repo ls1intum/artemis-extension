@@ -1,10 +1,12 @@
 import type { ArchivedCourse, CourseDetailData, RenderedProblemStatementPayload } from '@shared/messageContracts';
+import { withAthenaResult } from '@shared/utils/aiFeedback';
 
 import type { CourseCatalog } from '@extension/services/courseCatalog';
 import type {
     CourseDashboardEntry,
     CourseDashboardResponse,
     ExerciseDetailsResponse,
+    ResultSummary,
 } from '@extension/types';
 import type { ArtemisUser } from '@extension/types';
 
@@ -207,6 +209,23 @@ export class AppStateManager {
         this._payload = { kind: 'exercise', data: exerciseData, parentCourse };
         this._serverRenderedPS = null; // Clear stale render from previous exercise
         this._setCurrentState('exercise-detail');
+    }
+
+    /**
+     * Writes into the shown exercise data object itself, not a copy: a fullscreen panel keeps the
+     * object it opened with and builds every init from it, so a result that arrives before the
+     * panel's init still reaches it.
+     */
+    public upsertAthenaResult(result: ResultSummary): void {
+        const data = this.currentExerciseData;
+        const participationId = result.participationId;
+        if (!data || participationId === undefined) { return; }
+        if (!data.exercise?.studentParticipations?.some((p) => p.id === participationId)) { return; }
+        const byParticipation = data.athenaResultsByParticipationId ?? {};
+        data.athenaResultsByParticipationId = {
+            ...byParticipation,
+            [participationId]: withAthenaResult(byParticipation[participationId] ?? [], result),
+        };
     }
 
     public backToCourseDetails(): void {

@@ -19,9 +19,12 @@ export function toFeedbackSummary(feedback: ArtemisFeedback): FeedbackSummary {
         id: feedback.id,
         text: feedback.text,
         detailText: feedback.detailText,
+        reference: feedback.reference,
         credits: feedback.credits,
         positive: feedback.positive,
         type: feedback.type,
+        severity: feedback.severity,
+        hasLongFeedbackText: feedback.hasLongFeedbackText,
         testCase: feedback.testCase,
     };
 }

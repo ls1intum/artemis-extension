@@ -43,6 +43,26 @@ suite('SubscriptionRegistry', () => {
         assert.strictEqual(received.score, 75);
     });
 
+    test('an Athena result goes to onNewAthenaResult only, any other result to onNewResult only', () => {
+        const { registry, client } = makeRegistry();
+        const builds: number[] = [];
+        const athena: number[] = [];
+        registry.registerMessageHandler({
+            onNewResult: (r) => { builds.push(r.id); },
+            onNewAthenaResult: (r) => { athena.push(r.id); },
+        });
+        registry.subscribeToPersonalResults();
+        const cb = client.subscribed.get('/user/topic/newResults')!;
+
+        cb({ body: JSON.stringify({ id: 1, assessmentType: 'AUTOMATIC_ATHENA' }) } as IMessage);
+        assert.deepStrictEqual(athena, [1]);
+        assert.deepStrictEqual(builds, []);
+
+        cb({ body: JSON.stringify({ id: 2, assessmentType: 'AUTOMATIC' }) } as IMessage);
+        assert.deepStrictEqual(athena, [1]);
+        assert.deepStrictEqual(builds, [2]);
+    });
+
     test('duplicate subscribe is idempotent', () => {
         const { registry, client } = makeRegistry();
         registry.subscribeToPersonalResults();

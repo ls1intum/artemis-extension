@@ -47,6 +47,50 @@ suite('AppStateManager Test Suite', () => {
         assert.strictEqual(stateManager.currentCourseData, courseData);
     });
 
+    suite('upsertAthenaResult', () => {
+        function showExercise(athena?: ExerciseDetailsResponse['athenaResultsByParticipationId']): ExerciseDetailsResponse {
+            const exerciseData = {
+                exercise: { id: 5, title: 'Exercise', studentParticipations: [{ id: 42 }] },
+                athenaResultsByParticipationId: athena,
+            } as ExerciseDetailsResponse;
+            stateManager.showCourseDetail({ course: { id: 1, title: 'Course' } });
+            stateManager.showExerciseDetail(exerciseData);
+            return exerciseData;
+        }
+
+        test('adds a result, then replaces it by id', () => {
+            showExercise();
+            stateManager.upsertAthenaResult({ id: 7, participationId: 42 });
+            stateManager.upsertAthenaResult({ id: 7, participationId: 42, successful: true, score: 60 });
+
+            assert.deepStrictEqual(stateManager.currentExerciseData?.athenaResultsByParticipationId?.[42], [
+                { id: 7, participationId: 42, successful: true, score: 60 },
+            ]);
+        });
+
+        test('a placeholder does not replace a final result', () => {
+            showExercise({ 42: [{ id: 7, participationId: 42, successful: true }] });
+            stateManager.upsertAthenaResult({ id: 7, participationId: 42 });
+
+            assert.deepStrictEqual(stateManager.currentExerciseData?.athenaResultsByParticipationId?.[42], [
+                { id: 7, participationId: 42, successful: true },
+            ]);
+        });
+
+        test('ignores a result of a participation the shown exercise does not have', () => {
+            showExercise();
+            stateManager.upsertAthenaResult({ id: 7, participationId: 99, successful: true });
+
+            assert.strictEqual(stateManager.currentExerciseData?.athenaResultsByParticipationId, undefined);
+        });
+
+        test('does nothing without a shown exercise', () => {
+            stateManager.upsertAthenaResult({ id: 7, participationId: 42, successful: true });
+
+            assert.strictEqual(stateManager.currentExerciseData, undefined);
+        });
+    });
+
     test('should transition to exercise-detail state with data', () => {
         const courseData = { course: { id: 123, title: 'Parent Course' } };
         const exerciseData = {

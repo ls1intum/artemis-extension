@@ -26,6 +26,7 @@ import type {
     CourseDashboardResponse,
     ExerciseDetail,
     ExerciseDetailsResponse,
+    FeedbackSummary,
     IrisChatMessage,
     IrisChatMode,
     IrisChatSession,
@@ -370,6 +371,29 @@ export class ArtemisApiService {
             `latest-result for participation ${participationId}`,
             parsed,
         );
+    }
+
+    async getResultDetails(participationId: number, resultId: number): Promise<FeedbackSummary[]> {
+        const response = await this.makeRequest(
+            `/api/assessment/participations/${participationId}/results/${resultId}/details`,
+            { method: 'GET' },
+        );
+        return expectArray<FeedbackSummary>(`result details for result ${resultId}`, await response.json());
+    }
+
+    async requestAiFeedback(exerciseId: number, participationId: number): Promise<void> {
+        await this.makeRequest(
+            `/api/exercise/exercises/${exerciseId}/participations/${participationId}/request-feedback`,
+            { method: 'PUT' },
+        );
+    }
+
+    async getLongFeedback(feedbackId: number): Promise<string> {
+        const response = await this.makeRequest(
+            `/api/assessment/feedbacks/${feedbackId}/long-feedback`,
+            { method: 'GET' },
+        );
+        return response.text();
     }
 
     async getBuildLogs(participationId: number, resultId?: number): Promise<BuildLogEntry[]> {

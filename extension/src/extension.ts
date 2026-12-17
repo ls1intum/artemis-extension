@@ -13,6 +13,7 @@ import {
 import { ArtemisApiService } from '@extension/api';
 import type { DataCollectionHandle } from '@extension/dataCollection/types';
 import { ArtemisWebviewProvider, BuildErrorCodeLensProvider, ChatWebviewProvider } from '@extension/provider';
+import { AiFeedbackService, AiFeedbackThreads } from '@extension/services/aiFeedback';
 import { AuthCancellationService, AuthManager, OidcLoginService } from '@extension/services/auth';
 import { ArtemisUriHandler } from '@extension/services/auth/artemisUriHandler';
 import { HandoverFailureStore } from '@extension/services/auth/handoverFailureStore';
@@ -20,6 +21,7 @@ import { createOidcLoginCallback } from '@extension/services/auth/oidcLoginCallb
 import { CourseAccessStorageService } from '@extension/services/courseAccessStorageService';
 import { CourseCatalog, toRegistryEntries } from '@extension/services/courseCatalog';
 import { ExerciseRegistry } from '@extension/services/exerciseRegistry';
+import { checkAiChoice } from '@extension/services/iris/chat/aiChoice';
 import { classifyIrisCourseAvailability } from '@extension/services/iris/chat/irisAvailabilityService';
 import { resolveCourseIdForExercise } from '@extension/services/iris/context/courseIdResolver';
 import { IrisEnabledCache } from '@extension/services/iris/irisEnabledCache';
@@ -36,6 +38,7 @@ import {
     buildChatProviderSink,
     wireWorkspaceDetection,
 } from '@extension/services/workspace/wireWorkspaceDetection';
+import { getWorkspaceRepositoryUrl } from '@extension/services/workspace/workspaceDetectionService';
 import { WorkspaceExerciseTracker } from '@extension/services/workspace/workspaceExerciseTracker';
 import type { IStruggleCoordinator } from '@extension/telemetry/contract';
 import {
@@ -318,6 +321,15 @@ export async function activate(context: vscode.ExtensionContext) {
 	// the credential and deliberately shows no login view.
 	const handoverFailures = new HandoverFailureStore();
 
+	const aiFeedback = new AiFeedbackService({
+		api: artemisApiService,
+		checkAiChoice: () => checkAiChoice(artemisApiService),
+		getWorkspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri,
+		getWorkspaceRepositoryUrl: () => getWorkspaceRepositoryUrl(),
+		threads: new AiFeedbackThreads(),
+	});
+	context.subscriptions.push(aiFeedback);
+
 	artemisWebviewProvider = new ArtemisWebviewProvider({
 		extensionUri: context.extensionUri,
 		extensionContext: context,
@@ -335,6 +347,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		proactiveControl,
 		courseAccessStorage,
 		courseCatalog,
+		aiFeedback,
 	});
 	// Wire the engine's lazy preference read to the provider's preference service (built in its constructor above).
 	proactivePreferenceRef = artemisWebviewProvider.proactivePreference;
@@ -405,6 +418,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	const workspaceTracker = new WorkspaceExerciseTracker();
 	context.subscriptions.push(workspaceTracker);
+	aiFeedback.watchWorkspace([workspaceTracker.onDidChange, vscode.workspace.onDidChangeWorkspaceFolders]);
 
 	// Iris-enabled gate (no proactive struggle interventions when Iris is disabled for the
 	// course): keyed to the struggle exercise session, refreshed on session start/end and on
