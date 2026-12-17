@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as path from 'path';
 
 import type { AiFeedbackItem } from '@shared/messageContracts';
 import type { AiFeedbackSeverity } from '@shared/utils/aiFeedback';
@@ -10,6 +12,8 @@ const SEVERITY_LABEL: Record<AiFeedbackSeverity, string> = { high: 'High', mediu
 export class AiFeedbackThreads implements vscode.Disposable {
     private readonly _controller = vscode.comments.createCommentController('artemis-ai-feedback', LABEL);
     private _threads = new Map<number, vscode.CommentThread>();
+    /** The repository root of the current threads. */
+    private _root: vscode.Uri | undefined;
     /** Bumped by every show and clear, so a show that outlives either creates nothing. */
     private _version = 0;
 
@@ -20,6 +24,7 @@ export class AiFeedbackThreads implements vscode.Disposable {
         if (version !== this._version) { return new Set(); }
 
         this._disposeThreads();
+        this._root = root;
         for (const { item, place } of placed) {
             if (!place) { continue; }
             const thread = this._controller.createCommentThread(place.uri, place.range, [toComment(item)]);
@@ -33,7 +38,7 @@ export class AiFeedbackThreads implements vscode.Disposable {
 
     public async reveal(feedbackId: number): Promise<boolean> {
         const thread = this._threads.get(feedbackId);
-        if (!thread) { return false; }
+        if (!thread || !this._root || !(await isInside(this._root, thread.uri))) { return false; }
         await vscode.window.showTextDocument(thread.uri, { selection: thread.range });
         thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
         return true;
@@ -57,9 +62,11 @@ export class AiFeedbackThreads implements vscode.Disposable {
     private async _place(root: vscode.Uri, item: AiFeedbackItem): Promise<{ uri: vscode.Uri; range: vscode.Range } | undefined> {
         const location = item.location;
         if (!location) { return undefined; }
+        // The path comes from the server and must not reach a file outside the repository. A
+        // backslash is a separator on Windows, so `src\..\..\x` is rejected like `src/../../x`.
+        if (location.path.includes('\\') || location.path.split('/').includes('..')) { return undefined; }
         const uri = vscode.Uri.joinPath(root, location.path);
-        // The path comes from the server; a `..` segment must not reach a file outside the repository.
-        if (!uri.path.startsWith(`${root.path.replace(/\/$/, '')}/`)) { return undefined; }
+        if (!(await isInside(root, uri))) { return undefined; }
         // Read, not opened: opening fires onDidOpenTextDocument, and the session recorder would
         // record a file open the student never made.
         let lines: string[];
@@ -74,12 +81,26 @@ export class AiFeedbackThreads implements vscode.Disposable {
     }
 }
 
+/**
+ * Lexically, and for a `file` root also after resolving symlinks, since reading a file follows
+ * them. A path that cannot be resolved counts as outside.
+ */
+async function isInside(root: vscode.Uri, uri: vscode.Uri): Promise<boolean> {
+    if (!uri.path.startsWith(`${root.path.replace(/\/$/, '')}/`)) { return false; }
+    if (root.scheme !== 'file') { return true; }
+    try {
+        const [realRoot, realTarget] = await Promise.all([fs.promises.realpath(root.fsPath), fs.promises.realpath(uri.fsPath)]);
+        const relative = path.relative(realRoot, realTarget);
+        return relative !== '' && relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative);
+    } catch {
+        return false;
+    }
+}
+
+/** Title, severity and detail are model output, so they render as plain text. */
 function toComment(item: AiFeedbackItem): vscode.Comment {
-    const parts = [`**${item.title}**`, item.detail];
-    if (item.severity) { parts.unshift(`**${SEVERITY_LABEL[item.severity]}**`); }
-    return {
-        author: { name: LABEL },
-        body: new vscode.MarkdownString(parts.join('\n\n')),
-        mode: vscode.CommentMode.Preview,
-    };
+    const body = new vscode.MarkdownString();
+    if (item.severity) { body.appendMarkdown('**').appendText(SEVERITY_LABEL[item.severity]).appendMarkdown('**\n\n'); }
+    body.appendMarkdown('**').appendText(item.title).appendMarkdown('**\n\n').appendText(item.detail);
+    return { author: { name: LABEL }, body, mode: vscode.CommentMode.Preview };
 }

@@ -156,13 +156,14 @@ suite('AiFeedbackService', () => {
             assert.strictEqual(result.message, 'AI feedback is not available for this exercise.');
         });
 
-        test('unavailable shows its message once per session', async () => {
+        test('unavailable shows its message on every request', async () => {
             api.requestAiFeedback.rejects(new ApiError('Not found', 404));
 
             await service.request(5, 7);
             await service.request(6, 8);
 
-            sinon.assert.calledOnceWithExactly(showInformationMessage, 'AI feedback is not available for this exercise.');
+            sinon.assert.calledTwice(showInformationMessage);
+            sinon.assert.alwaysCalledWithExactly(showInformationMessage, 'AI feedback is not available for this exercise.');
         });
 
         test('a failure that is not an ApiError fails with its message and an error toast', async () => {

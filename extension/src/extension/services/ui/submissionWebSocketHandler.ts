@@ -13,8 +13,13 @@ import {
 } from '@extension/types';
 
 export class SubmissionWebSocketHandler {
+    /**
+     * `_postMessage` reaches the sidebar only; `_broadcast` reaches the sidebar and every
+     * fullscreen panel, since a panel can request AI feedback and waits for its Athena result.
+     */
     constructor(
         private readonly _postMessage: (msg: ExtensionToWebviewMessage) => void,
+        private readonly _broadcast: (msg: ExtensionToWebviewMessage) => void,
         private readonly _onBuildResult?: (result: ResultDTO) => void,
         private readonly _onResultReceived?: (result: ResultDTO) => void,
     ) {}
@@ -29,7 +34,7 @@ export class SubmissionWebSocketHandler {
     }
 
     public handleNewAthenaResult(result: ResultDTO): void {
-        this._postMessage({
+        this._broadcast({
             type: ExtensionMsg.WebsocketUpdate,
             updateType: 'athenaResult',
             data: this.toResultSummary(result),

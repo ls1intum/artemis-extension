@@ -33,6 +33,7 @@ export class AiFeedbackCommands {
             this.context.sendMessage({ type: ExtensionMsg.AiFeedbackItems, participationId, resultId, items });
         } catch (error: unknown) {
             logger.error(`Failed to load the AI feedback of result ${resultId}`, LogCategory.VIEW, error);
+            this.context.sendMessage({ type: ExtensionMsg.AiFeedbackItemsFailed, participationId, resultId });
         }
     };
 

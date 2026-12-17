@@ -81,7 +81,7 @@ suite('AiFeedbackThreads', () => {
         assert.strictEqual(comment.author.name, 'Artemis AI feedback');
         assert.strictEqual(comment.mode, vscode.CommentMode.Preview);
         assert.ok(comment.body instanceof vscode.MarkdownString);
-        assert.strictEqual(comment.body.value, '**High**\n\n**Loop bound**\n\nCheck the loop end.');
+        assert.strictEqual(comment.body.value, '**High**\n\n**Loop&nbsp;bound**\n\nCheck&nbsp;the&nbsp;loop&nbsp;end.');
         assert.ok(!comment.body.isTrusted);
     });
 
@@ -130,6 +130,85 @@ suite('AiFeedbackThreads', () => {
 
         assert.deepStrictEqual([...ids], [5]);
         assert.strictEqual(createdThreads.length, 1);
+    });
+
+    test('no thread for a symlink inside the root that points outside it', async () => {
+        const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'artemis-ai-feedback-outside-'));
+        try {
+            fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'secret 0\nsecret 1\n');
+            fs.symlinkSync(path.join(outsideDir, 'secret.txt'), path.join(rootDir, 'src', 'link.txt'));
+            fs.symlinkSync(outsideDir, path.join(rootDir, 'linkdir'));
+
+            const ids = await threads.show(root, [
+                item({ feedbackId: 1, location: { path: 'src/link.txt', startLine: 0, endLine: 0 } }),
+                item({ feedbackId: 2, location: { path: 'linkdir/secret.txt', startLine: 0, endLine: 0 } }),
+                item({ feedbackId: 3, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } }),
+            ]);
+
+            assert.deepStrictEqual([...ids], [3]);
+        } finally {
+            fs.rmSync(outsideDir, { recursive: true, force: true });
+        }
+    });
+
+    test('a root reached through a symlink still gets threads', async () => {
+        const linkedRoot = `${rootDir}-link`;
+        fs.symlinkSync(rootDir, linkedRoot);
+        try {
+            const ids = await threads.show(vscode.Uri.file(linkedRoot), [
+                item({ feedbackId: 1, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } }),
+            ]);
+
+            assert.deepStrictEqual([...ids], [1]);
+        } finally {
+            fs.rmSync(linkedRoot, { force: true });
+        }
+    });
+
+    test('no thread for a path with a backslash or a .. segment', async () => {
+        const ids = await threads.show(root, [
+            item({ feedbackId: 1, location: { path: 'src\\Main.java', startLine: 0, endLine: 0 } }),
+            item({ feedbackId: 2, location: { path: 'src\\..\\..\\x', startLine: 0, endLine: 0 } }),
+            item({ feedbackId: 3, location: { path: 'src/../src/Main.java', startLine: 0, endLine: 0 } }),
+            item({ feedbackId: 4, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } }),
+        ]);
+
+        assert.deepStrictEqual([...ids], [4]);
+    });
+
+    test('reveal opens nothing once the file became a symlink out of the root', async () => {
+        const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'artemis-ai-feedback-outside-'));
+        try {
+            await threads.show(root, [item({ feedbackId: 9, location: { path: 'src/Main.java', startLine: 0, endLine: 0 } })]);
+            fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'secret 0\n');
+            fs.rmSync(path.join(rootDir, 'src', 'Main.java'));
+            fs.symlinkSync(path.join(outsideDir, 'secret.txt'), path.join(rootDir, 'src', 'Main.java'));
+            const showTextDocument = sandbox.spy(vscode.window, 'showTextDocument');
+
+            assert.strictEqual(await threads.reveal(9), false);
+            sinon.assert.notCalled(showTextDocument);
+        } finally {
+            fs.rmSync(outsideDir, { recursive: true, force: true });
+        }
+    });
+
+    test('markdown in the title, severity and detail renders as plain text', async () => {
+        await threads.show(root, [item({
+            title: '**bold** [x](http://a)',
+            detail: 'See [link](command:evil) and `code`',
+            severity: 'low',
+            location: { path: 'src/Main.java', startLine: 0, endLine: 0 },
+        })]);
+
+        const body = createdThreads[0].comments[0].body as vscode.MarkdownString;
+        const expected = new vscode.MarkdownString()
+            .appendMarkdown('**').appendText('Low').appendMarkdown('**\n\n')
+            .appendMarkdown('**').appendText('**bold** [x](http://a)').appendMarkdown('**\n\n')
+            .appendText('See [link](command:evil) and `code`');
+        assert.strictEqual(body.value, expected.value);
+        assert.ok(!body.value.includes('[x](http://a)'), body.value);
+        assert.ok(!body.value.includes('**bold**'), body.value);
+        assert.ok(!body.isTrusted);
     });
 
     test('show replaces the previous threads', async () => {

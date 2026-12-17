@@ -122,6 +122,7 @@ export const ExtensionMsg = {
     // AI feedback (Athena)
     AiFeedbackRequestResult: 'aiFeedbackRequestResult',
     AiFeedbackItems: 'aiFeedbackItems',
+    AiFeedbackItemsFailed: 'aiFeedbackItemsFailed',
     AiFeedbackWorkspaceChanged: 'aiFeedbackWorkspaceChanged',
 
 } as const;
@@ -632,6 +633,7 @@ interface ExtensionMsgPayloads {
     // AI feedback (Athena)
     aiFeedbackRequestResult: AiFeedbackRequestResult;
     aiFeedbackItems: { participationId: number; resultId: number; items: AiFeedbackItem[] };
+    aiFeedbackItemsFailed: { participationId: number; resultId: number };
     /**
      * The workspace exercise or folders changed and every AI feedback thread is gone. Broadcast,
      * because threads belong to the workspace and every open exercise view may list them.

@@ -60,7 +60,6 @@ export class AiFeedbackService implements vscode.Disposable {
      * a load for the workspace repository, never by a load for another repository.
      */
     private _staleThrough = 0;
-    private _unavailableShown = false;
 
     constructor(private readonly _deps: AiFeedbackServiceDeps) { }
 
@@ -161,10 +160,7 @@ export class AiFeedbackService implements vscode.Disposable {
         }
         if (error.status === 404 || (error.errorKey !== undefined && UNAVAILABLE_KEYS.has(error.errorKey))) {
             // The view hides the AI feedback section on this outcome, so it cannot show the reason itself.
-            if (!this._unavailableShown) {
-                this._unavailableShown = true;
-                void vscode.window.showInformationMessage(UNAVAILABLE_MESSAGE);
-            }
+            void vscode.window.showInformationMessage(UNAVAILABLE_MESSAGE);
             return { participationId, outcome: 'unavailable', message: UNAVAILABLE_MESSAGE };
         }
         const known = error.errorKey === undefined ? undefined : FAILED_MESSAGES.get(error.errorKey);

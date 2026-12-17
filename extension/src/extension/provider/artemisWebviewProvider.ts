@@ -357,6 +357,7 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
         //     a re-fetch + PS re-render so test-case checkmarks stay current.
         this._submissionWsHandler = new SubmissionWebSocketHandler(
             (msg) => this._postMessageSafe(msg),
+            (msg) => this._broadcaster.broadcast(msg),
             (result) => this._buildDiagnosticsService.handleBuildResult(result),
             (result) => this._onResultForPSRefresh(result),
         );

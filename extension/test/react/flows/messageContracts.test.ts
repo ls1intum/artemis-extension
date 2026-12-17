@@ -627,6 +627,7 @@ describe('Message contracts: type guards', () => {
         const messages: ExtensionToWebviewMessage[] = [
             { type: 'aiFeedbackRequestResult', participationId: 7, outcome: 'unavailable', message: 'm' },
             { type: 'aiFeedbackItems', participationId: 7, resultId: 11, items: [{ feedbackId: 3, title: 'T', detail: 'D', severity: 'high', location: { path: 'a', startLine: 0, endLine: 1 }, hasThread: true }] },
+            { type: 'aiFeedbackItemsFailed', participationId: 7, resultId: 11 },
             { type: 'aiFeedbackWorkspaceChanged' },
         ];
         for (const msg of messages) {

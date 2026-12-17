@@ -29,7 +29,7 @@ suite('SubmissionWebSocketHandler', () => {
 
     test('handleNewResult posts a WebsocketUpdate message of type newResult', () => {
         const postMessage = sandbox.stub();
-        const handler = new SubmissionWebSocketHandler(postMessage);
+        const handler = new SubmissionWebSocketHandler(postMessage, sandbox.stub());
 
         handler.handleNewResult(makeResult());
 
@@ -40,17 +40,19 @@ suite('SubmissionWebSocketHandler', () => {
         );
     });
 
-    test('onNewAthenaResult posts an athenaResult update and triggers no build callback', () => {
+    test('onNewAthenaResult broadcasts an athenaResult update and triggers no build callback', () => {
         const postMessage = sandbox.stub();
+        const broadcast = sandbox.stub();
         const onBuildResult = sandbox.stub();
         const onResultReceived = sandbox.stub();
-        const handler = new SubmissionWebSocketHandler(postMessage, onBuildResult, onResultReceived);
+        const handler = new SubmissionWebSocketHandler(postMessage, broadcast, onBuildResult, onResultReceived);
         const r = { ...makeResult(), assessmentType: 'AUTOMATIC_ATHENA' } as ResultDTO;
 
         handler.createHandler().onNewAthenaResult?.(r);
 
-        sinon.assert.calledOnce(postMessage);
-        const msg = postMessage.firstCall.args[0];
+        sinon.assert.notCalled(postMessage);
+        sinon.assert.calledOnce(broadcast);
+        const msg = broadcast.firstCall.args[0];
         assert.strictEqual(msg.type, ExtensionMsg.WebsocketUpdate);
         assert.strictEqual(msg.updateType, 'athenaResult');
         assert.strictEqual(msg.data.assessmentType, 'AUTOMATIC_ATHENA');
@@ -61,7 +63,7 @@ suite('SubmissionWebSocketHandler', () => {
 
     test('handleNewSubmission drops nested Athena results and forwards submitted', () => {
         const postMessage = sandbox.stub();
-        const handler = new SubmissionWebSocketHandler(postMessage);
+        const handler = new SubmissionWebSocketHandler(postMessage, sandbox.stub());
 
         handler.handleNewSubmission({
             id: 5,
@@ -81,7 +83,7 @@ suite('SubmissionWebSocketHandler', () => {
     test('handleNewResult calls _onBuildResult with the result', () => {
         const postMessage = sandbox.stub();
         const onBuildResult = sandbox.stub();
-        const handler = new SubmissionWebSocketHandler(postMessage, onBuildResult);
+        const handler = new SubmissionWebSocketHandler(postMessage, sandbox.stub(), onBuildResult);
         const r = makeResult();
 
         handler.handleNewResult(r);
@@ -93,7 +95,7 @@ suite('SubmissionWebSocketHandler', () => {
         const postMessage = sandbox.stub();
         const onBuildResult = sandbox.stub();
         const onResultReceived = sandbox.stub();
-        const handler = new SubmissionWebSocketHandler(postMessage, onBuildResult, onResultReceived);
+        const handler = new SubmissionWebSocketHandler(postMessage, sandbox.stub(), onBuildResult, onResultReceived);
         const r = makeResult();
 
         handler.handleNewResult(r);
@@ -106,7 +108,7 @@ suite('SubmissionWebSocketHandler', () => {
         const postMessage = sandbox.stub().callsFake(() => { order.push('post'); });
         const onBuildResult = sandbox.stub().callsFake(() => { order.push('build'); });
         const onResultReceived = sandbox.stub().callsFake(() => { order.push('refresh'); });
-        const handler = new SubmissionWebSocketHandler(postMessage, onBuildResult, onResultReceived);
+        const handler = new SubmissionWebSocketHandler(postMessage, sandbox.stub(), onBuildResult, onResultReceived);
 
         handler.handleNewResult(makeResult());
 
@@ -115,7 +117,7 @@ suite('SubmissionWebSocketHandler', () => {
 
     test('handleNewResult tolerates missing optional callbacks', () => {
         const postMessage = sandbox.stub();
-        const handler = new SubmissionWebSocketHandler(postMessage);
+        const handler = new SubmissionWebSocketHandler(postMessage, sandbox.stub());
 
         // Must not throw.
         handler.handleNewResult(makeResult());

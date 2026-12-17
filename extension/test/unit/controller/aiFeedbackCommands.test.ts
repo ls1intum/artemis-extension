@@ -70,7 +70,7 @@ suite('AiFeedbackCommands', () => {
         });
     });
 
-    test('loadAiFeedback logs a failure and posts nothing', async () => {
+    test('loadAiFeedback logs a failure and posts aiFeedbackItemsFailed', async () => {
         const error = new Error('down');
         aiFeedback.loadItems.rejects(error);
         const logError = sandbox.stub(logger, 'error');
@@ -79,7 +79,9 @@ suite('AiFeedbackCommands', () => {
             type: 'command', command: WebviewCmd.LoadAiFeedback, payload: { participationId: 7, resultId: 11 },
         });
 
-        sinon.assert.notCalled(sendMessage);
+        sinon.assert.calledOnceWithExactly(sendMessage, {
+            type: ExtensionMsg.AiFeedbackItemsFailed, participationId: 7, resultId: 11,
+        });
         sinon.assert.calledOnce(logError);
         assert.strictEqual(logError.firstCall.args[1], LogCategory.VIEW);
         assert.strictEqual(logError.firstCall.args[2], error);
