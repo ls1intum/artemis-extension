@@ -128,6 +128,43 @@ describe('useExerciseDetailStore', () => {
 		expect(result.current.exerciseData?.athenaResultsByParticipationId).toBeUndefined();
 	});
 
+	describe('AI feedback state', () => {
+		function seedAiFeedback(): void {
+			const store = useExerciseDetailStore.getState();
+			store.setExerciseData(makeExerciseData(), false);
+			store.setAiFeedbackRequest(10, { pending: true, baselineResultId: 3 });
+			store.setAiFeedbackItems(5, [{ feedbackId: 1, title: 'T', detail: 'D', hasThread: true }]);
+			store.markAiFeedbackLoadRequested(5);
+		}
+
+		it('keeps request, items and load guard when the same exercise loads again', () => {
+			seedAiFeedback();
+			useExerciseDetailStore.getState().setExerciseData(makeExerciseData(), false);
+			const state = useExerciseDetailStore.getState();
+			expect(state.aiFeedbackRequest[10]).toEqual({ pending: true, baselineResultId: 3 });
+			expect(state.aiFeedbackItems[5]).toHaveLength(1);
+			expect(state.aiFeedbackLoadRequested[5]).toBe(true);
+		});
+
+		it('resets request, items and load guard when a different exercise loads', () => {
+			seedAiFeedback();
+			useExerciseDetailStore.getState().setExerciseData(makeExerciseData({ exercise: { id: 2 } }), false);
+			const state = useExerciseDetailStore.getState();
+			expect(state.aiFeedbackRequest).toEqual({});
+			expect(state.aiFeedbackItems).toEqual({});
+			expect(state.aiFeedbackLoadRequested).toEqual({});
+		});
+
+		it('clearAiFeedbackItems empties items and load guard and keeps the request state', () => {
+			seedAiFeedback();
+			useExerciseDetailStore.getState().clearAiFeedbackItems();
+			const state = useExerciseDetailStore.getState();
+			expect(state.aiFeedbackItems).toEqual({});
+			expect(state.aiFeedbackLoadRequested).toEqual({});
+			expect(state.aiFeedbackRequest[10]).toEqual({ pending: true, baselineResultId: 3 });
+		});
+	});
+
 	it('updateBuildStatus is a no-op when no exerciseData', () => {
 		const { result } = renderHook(() => useExerciseDetailStore());
 

@@ -1183,4 +1183,126 @@ describe('ExerciseDetailView', () => {
 			expect(screen.getByText('legacy statement')).toBeInTheDocument();
 		});
 	});
+
+	describe('AI feedback section', () => {
+		const repoUri = 'https://git.example.com/repo';
+
+		function aiFeedbackData(athena: ExerciseDetailsResponse['athenaResultsByParticipationId'] = {}): ExerciseDetailsResponse {
+			return makeExerciseData({
+				exercise: {
+					id: 42, title: 'My Exercise', type: 'programming', assessmentType: 'SEMI_AUTOMATIC',
+					maxPoints: 10, bonusPoints: 0, problemStatement: 'Solve.',
+					course: { id: 1, title: 'Test Course', shortName: 'TC', athenaFormativeFeedbackEnabled: true },
+					studentParticipations: [{
+						id: 99,
+						repositoryUri: repoUri,
+						submissions: [{
+							id: 1, submitted: true, submissionDate: '2025-01-01T00:00:00Z',
+							results: [{ id: 10, score: 70, successful: false, completionDate: '2025-01-01T00:00:00Z', testCaseCount: 3, passedTestCaseCount: 2 }],
+						}],
+					}],
+				},
+				athenaResultsByParticipationId: athena,
+			});
+		}
+
+		function renderView(data: ExerciseDetailsResponse) {
+			useExerciseDetailStore.setState({ exerciseData: data, isLoading: false });
+			const mockApi = createMockVsCodeApi();
+			render(<ExerciseDetailView vscodeApi={mockApi} />);
+			return mockApi;
+		}
+
+		function payloadsOf(mockApi: ReturnType<typeof createMockVsCodeApi>, command: string): unknown[] {
+			return vi.mocked(mockApi.postMessage).mock.calls
+				.map(([message]) => message as { command?: string; payload?: unknown })
+				.filter((message) => message.command === command)
+				.map((message) => message.payload);
+		}
+
+		it('shows the section below the build card, and the build card ignores the Athena result', () => {
+			renderView(aiFeedbackData({ 99: [{ id: 11, participationId: 99, assessmentType: 'AUTOMATIC_ATHENA', score: 40, successful: true }] }));
+			expect(screen.getByRole('heading', { name: 'AI feedback' })).toBeInTheDocument();
+			expect(screen.getByText('2/3 tests')).toBeInTheDocument();
+			expect(screen.queryByText(/40\.0%/)).not.toBeInTheDocument();
+			expect(screen.getByText('40 %')).toBeInTheDocument();
+			const buildCard = screen.getByText('2/3 tests');
+			const heading = screen.getByRole('heading', { name: 'AI feedback' });
+			expect(buildCard.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		});
+
+		it('hides the section when the view shows no participation', () => {
+			const data = aiFeedbackData();
+			data.exercise!.studentParticipations = [];
+			renderView(data);
+			expect(screen.queryByRole('heading', { name: 'AI feedback' })).not.toBeInTheDocument();
+		});
+
+		it('lists the items the host sends for the shown result', () => {
+			const mockApi = renderView(aiFeedbackData({ 99: [{ id: 11, participationId: 99, assessmentType: 'AUTOMATIC_ATHENA', successful: true }] }));
+			expect(payloadsOf(mockApi, 'loadAiFeedback')).toEqual([{ participationId: 99, resultId: 11, repositoryUri: repoUri }]);
+			act(() => {
+				dispatchExtensionMessage({
+					type: ExtensionMsg.AiFeedbackItems,
+					participationId: 99,
+					resultId: 11,
+					items: [{ feedbackId: 1, title: 'The swap loses a value', detail: 'D', severity: 'high', hasThread: false }],
+				});
+			});
+			expect(screen.getByText('The swap loses a value')).toBeInTheDocument();
+		});
+
+		it('loads the shown result again after the workspace changed', () => {
+			const mockApi = renderView(aiFeedbackData({ 99: [{ id: 11, participationId: 99, assessmentType: 'AUTOMATIC_ATHENA', successful: true }] }));
+			act(() => {
+				dispatchExtensionMessage({ type: ExtensionMsg.AiFeedbackItems, participationId: 99, resultId: 11, items: [] });
+			});
+			expect(payloadsOf(mockApi, 'loadAiFeedback')).toHaveLength(1);
+			act(() => {
+				dispatchExtensionMessage({ type: ExtensionMsg.AiFeedbackWorkspaceChanged });
+			});
+			expect(payloadsOf(mockApi, 'loadAiFeedback')).toEqual([
+				{ participationId: 99, resultId: 11, repositoryUri: repoUri },
+				{ participationId: 99, resultId: 11, repositoryUri: repoUri },
+			]);
+		});
+
+		it('keeps the request running on an accepted reply', async () => {
+			const mockApi = renderView(aiFeedbackData());
+			await userEvent.click(screen.getByRole('button', { name: 'Request AI feedback' }));
+			expect(payloadsOf(mockApi, 'requestAiFeedback')).toEqual([{ exerciseId: 42, participationId: 99 }]);
+			act(() => {
+				dispatchExtensionMessage({ type: ExtensionMsg.AiFeedbackRequestResult, participationId: 99, outcome: 'accepted' });
+			});
+			expect(screen.getByRole('button', { name: 'Request AI feedback' })).toBeDisabled();
+			expect(screen.getByText('Generating AI feedback...')).toBeInTheDocument();
+		});
+
+		it('ends the request and shows the message with a settings link on a failed reply', async () => {
+			const mockApi = renderView(aiFeedbackData());
+			await userEvent.click(screen.getByRole('button', { name: 'Request AI feedback' }));
+			act(() => {
+				dispatchExtensionMessage({
+					type: ExtensionMsg.AiFeedbackRequestResult,
+					participationId: 99,
+					outcome: 'failed',
+					message: 'Make your AI choice first.',
+					settingsPath: '/user-settings/ide',
+				});
+			});
+			expect(screen.getByRole('button', { name: 'Request AI feedback' })).toBeEnabled();
+			expect(screen.getByText('Make your AI choice first.')).toBeInTheDocument();
+			await userEvent.click(screen.getByRole('button', { name: 'Open Artemis settings' }));
+			expect(payloadsOf(mockApi, 'openWebsite')).toEqual([{ path: '/user-settings/ide' }]);
+		});
+
+		it('hides the section on an unavailable reply', async () => {
+			renderView(aiFeedbackData());
+			await userEvent.click(screen.getByRole('button', { name: 'Request AI feedback' }));
+			act(() => {
+				dispatchExtensionMessage({ type: ExtensionMsg.AiFeedbackRequestResult, participationId: 99, outcome: 'unavailable', message: 'Not offered.' });
+			});
+			expect(screen.queryByRole('heading', { name: 'AI feedback' })).not.toBeInTheDocument();
+		});
+	});
 });

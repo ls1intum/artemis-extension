@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 
-import { postCommand, type ProactiveCardReason, type ProactiveCardState, type ProactiveLevel, type VsCodeApi } from '@shared/messageContracts';
+import { type AiFeedbackItem, postCommand, type ProactiveCardReason, type ProactiveCardState, type ProactiveLevel, type VsCodeApi } from '@shared/messageContracts';
 import type {
     ExerciseDetailsResponse,
     ParticipationSummary,
@@ -33,6 +33,15 @@ interface DirtyPagesStatus {
     autoSaveEnabled: boolean;
 }
 
+export interface AiFeedbackRequestState {
+    pending: boolean;
+    /** Id of the newest Athena result when the request was sent; a higher id is this request's answer. */
+    baselineResultId: number;
+    error?: string;
+    settingsPath?: string;
+    unavailable?: boolean;
+}
+
 // Alias for webview callers importing this name. Canonical source of truth:
 // @shared/types/apiResponses.
 export type PendingSubmissionInfo = PendingSubmissionStatus;
@@ -54,6 +63,12 @@ interface ExerciseDetailState {
     dirtyPagesStatus: DirtyPagesStatus | null;
     /** AskIris proactive Off/Less/More control + availability card, tagged with its exercise so a late update can't paint the wrong card. */
     proactiveControl: ProactiveControlState | null;
+    /** Keyed by participation id. */
+    aiFeedbackRequest: Record<number, AiFeedbackRequestState>;
+    /** Keyed by result id. */
+    aiFeedbackItems: Record<number, AiFeedbackItem[]>;
+    /** Result ids whose items were asked for; emptied together with `aiFeedbackItems`. */
+    aiFeedbackLoadRequested: Record<number, true>;
 
     setExerciseData: (data: ExerciseDetailsResponse, hideDeveloperTools: boolean, repoStatus?: RepoStatus) => void;
     setError: (error: string | null) => void;
@@ -68,6 +83,10 @@ interface ExerciseDetailState {
     setProactiveControl: (control: ProactiveControlState | null) => void;
     /** Clear all pending entries (e.g. on result arrival without per-participation context). */
     clearPendingSubmission: () => void;
+    setAiFeedbackRequest: (participationId: number, value: AiFeedbackRequestState) => void;
+    setAiFeedbackItems: (resultId: number, items: AiFeedbackItem[]) => void;
+    markAiFeedbackLoadRequested: (resultId: number) => void;
+    clearAiFeedbackItems: () => void;
 }
 
 function findParticipationForResult(
@@ -101,6 +120,9 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
             repoStatus: null,
             dirtyPagesStatus: null,
             proactiveControl: null,
+            aiFeedbackRequest: {},
+            aiFeedbackItems: {},
+            aiFeedbackLoadRequested: {},
 
             setExerciseData: (data, hideDeveloperTools, repoStatus) => {
                 // An init that carries no status is saying nothing about the workspace, not saying
@@ -129,6 +151,7 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
                         data.pendingSubmissionsByParticipationId ?? {},
                     repoStatus: repoStatus ?? (sameExercise ? previous.repoStatus : null),
                     dirtyPagesStatus: null,
+                    ...(sameExercise ? {} : { aiFeedbackRequest: {}, aiFeedbackItems: {}, aiFeedbackLoadRequested: {} }),
                 }, false, 'setExerciseData');
             },
 
@@ -294,6 +317,28 @@ export const useExerciseDetailStore = create<ExerciseDetailState>()(
 
             clearPendingSubmission: () => {
                 set({ pendingSubmissionsByParticipationId: {} }, false, 'clearPendingSubmission');
+            },
+
+            setAiFeedbackRequest: (participationId, value) => {
+                set((state) => ({
+                    aiFeedbackRequest: { ...state.aiFeedbackRequest, [participationId]: value },
+                }), false, 'setAiFeedbackRequest');
+            },
+
+            setAiFeedbackItems: (resultId, items) => {
+                set((state) => ({
+                    aiFeedbackItems: { ...state.aiFeedbackItems, [resultId]: items },
+                }), false, 'setAiFeedbackItems');
+            },
+
+            markAiFeedbackLoadRequested: (resultId) => {
+                set((state) => ({
+                    aiFeedbackLoadRequested: { ...state.aiFeedbackLoadRequested, [resultId]: true },
+                }), false, 'markAiFeedbackLoadRequested');
+            },
+
+            clearAiFeedbackItems: () => {
+                set({ aiFeedbackItems: {}, aiFeedbackLoadRequested: {} }, false, 'clearAiFeedbackItems');
             },
         }),
         {
