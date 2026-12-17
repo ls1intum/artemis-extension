@@ -2,6 +2,7 @@ import type * as vscode from 'vscode';
 
 import type { ArtemisApiService } from '@extension/api';
 import type { CommandContext } from '@extension/controller/commands/types';
+import type { AiFeedbackService } from '@extension/services/aiFeedback';
 import type { AuthCancellationService, AuthManager, OidcLoginService } from '@extension/services/auth';
 import type { HandoverFailureStore } from '@extension/services/auth/handoverFailureStore';
 import type { CourseAccessStorageService } from '@extension/services/courseAccessStorageService';
@@ -35,4 +36,5 @@ export interface ArtemisWebviewProviderDeps {
      */
     courseAccessStorage: CourseAccessStorageService;
     courseCatalog?: CourseCatalog;
+    aiFeedback?: AiFeedbackService;
 }

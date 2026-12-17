@@ -5,6 +5,8 @@ import * as sinon from 'sinon';
 import { ExtensionMsg, WebviewCmd, WebviewMsgType } from '@shared/messageContracts';
 
 import { ArtemisApiService } from '@extension/api';
+import type { AppStateManager } from '@extension/controller/appStateManager';
+import type { ResultDTO } from '@extension/domain';
 import { ArtemisWebviewProvider } from '@extension/provider/artemisWebviewProvider';
 import type { BuildErrorCodeLensProvider } from '@extension/provider/buildErrorCodeLensProvider';
 import { AuthManager } from '@extension/services/auth';
@@ -16,6 +18,7 @@ import { VsCodeSensorHub } from '@extension/services/sensing';
 import { StruggleCoordinator } from '@extension/services/struggle/struggleCoordinator';
 import { createProviderRegistry } from '@extension/services/ui/providerRegistry';
 import { ArtemisWebsocketService } from '@extension/services/websocket';
+import type { ExerciseDetailsResponse, WebSocketMessageHandler } from '@extension/types';
 import { MockExtensionContext } from '@test/unit/mocks/vscodeMocks';
 
 class MockAuthManager extends AuthManager {
@@ -38,7 +41,8 @@ class MockArtemisWebsocketService extends ArtemisWebsocketService {
     constructor(authManager: AuthManager) {
         super(authManager);
     }
-    registerMessageHandler(_handler: any) { }
+    public handler: WebSocketMessageHandler | undefined;
+    registerMessageHandler(handler: WebSocketMessageHandler) { this.handler = handler; }
     isConnected() { return true; }
     connect() { return Promise.resolve(); }
 }
@@ -124,6 +128,7 @@ suite('ArtemisWebviewProvider Test Suite', () => {
     let mockContext: MockExtensionContext;
     let mockAuthManager: MockAuthManager;
     let mockApiService: MockArtemisApiService;
+    let mockWebsocket: MockArtemisWebsocketService;
     let suiteSandbox: sinon.SinonSandbox;
 
     setup(() => {
@@ -136,7 +141,7 @@ suite('ArtemisWebviewProvider Test Suite', () => {
         mockAuthManager = new MockAuthManager(mockContext);
         mockApiService = new MockArtemisApiService(mockAuthManager);
 
-        const mockWebsocket = new MockArtemisWebsocketService(mockAuthManager);
+        mockWebsocket = new MockArtemisWebsocketService(mockAuthManager);
         const mockCodeLens = {} as unknown as BuildErrorCodeLensProvider;
         const mockCoordinator = new StruggleCoordinator({ hub: new VsCodeSensorHub(), alertSink: { deliver: () => { /* noop */ } }, detectionConsent: { isGranted: () => true, onDidChange: new vscode.EventEmitter<void>().event } });
         const mockUpdateAuth = async (_isAuthenticated: boolean) => {};
@@ -185,6 +190,32 @@ suite('ArtemisWebviewProvider Test Suite', () => {
         await provider.resolveWebviewView(mockView, {} as any, {} as any);
         await provider.render();
         assert.ok(mockView.webview.html);
+    });
+
+    test('an Athena result reaches every webview through the broadcaster, a build result only the sidebar', () => {
+        const panel = sinon.stub();
+        (provider as unknown as { _broadcaster: { addSink(sink: (msg: unknown) => void): vscode.Disposable } })._broadcaster.addSink(panel);
+        const result = { id: 7, participation: { id: 42 }, assessmentType: 'AUTOMATIC_ATHENA' } as unknown as ResultDTO;
+
+        mockWebsocket.handler?.onNewAthenaResult?.(result);
+        mockWebsocket.handler?.onNewResult?.({ ...result, assessmentType: 'AUTOMATIC' } as ResultDTO);
+
+        sinon.assert.calledOnce(panel);
+        sinon.assert.calledWith(panel, sinon.match({ type: ExtensionMsg.WebsocketUpdate, updateType: 'athenaResult' }));
+    });
+
+    test('an Athena result lands in the exercise data a fullscreen panel opens with', () => {
+        const appState = (provider as unknown as { _appStateManager: AppStateManager })._appStateManager;
+        appState.showCourseDetail({ course: { id: 1, title: 'Course' } });
+        const exerciseData = { exercise: { id: 5, title: 'Exercise', studentParticipations: [{ id: 42 }] } } as ExerciseDetailsResponse;
+        appState.showExerciseDetail(exerciseData);
+        const result = { id: 7, participation: { id: 42 }, assessmentType: 'AUTOMATIC_ATHENA', successful: true, score: 60 } as unknown as ResultDTO;
+
+        mockWebsocket.handler?.onNewAthenaResult?.(result);
+
+        const athena = appState.currentExerciseData?.athenaResultsByParticipationId?.[42];
+        assert.deepStrictEqual(athena?.map((r) => [r.id, r.score]), [[7, 60]]);
+        assert.strictEqual(exerciseData.athenaResultsByParticipationId?.[42]?.[0]?.id, 7, 'a panel holds this object and rebuilds its init from it');
     });
 });
 

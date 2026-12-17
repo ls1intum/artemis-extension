@@ -16,10 +16,11 @@ const MAX_BUFFER_SIZE = 100;
  */
 export function useWebSocketUpdates(): void {
     const updateBuildStatus = useExerciseDetailStore((state) => state.updateBuildStatus);
+    const upsertAthenaResult = useExerciseDetailStore((state) => state.upsertAthenaResult);
     const updateSubmission = useExerciseDetailStore((state) => state.updateSubmission);
     const updateSubmissionProcessing = useExerciseDetailStore((state) => state.updateSubmissionProcessing);
 
-    type WsUpdatePayload = { updateType: 'newResult'; data: Parameters<typeof updateBuildStatus>[0] } | { updateType: 'newSubmission'; data: Parameters<typeof updateSubmission>[0] } | { updateType: 'submissionProcessing'; data: Parameters<typeof updateSubmissionProcessing>[0] };
+    type WsUpdatePayload = { updateType: 'newResult'; data: Parameters<typeof updateBuildStatus>[0] } | { updateType: 'athenaResult'; data: Parameters<typeof upsertAthenaResult>[0] } | { updateType: 'newSubmission'; data: Parameters<typeof updateSubmission>[0] } | { updateType: 'submissionProcessing'; data: Parameters<typeof updateSubmissionProcessing>[0] };
     const bufferRef = useRef<Array<WsUpdatePayload>>([]);
     const rafIdRef = useRef<number | null>(null);
     const fallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -39,6 +40,9 @@ export function useWebSocketUpdates(): void {
                 switch (update.updateType) {
                     case 'newResult':
                         updateBuildStatus(update.data);
+                        break;
+                    case 'athenaResult':
+                        upsertAthenaResult(update.data);
                         break;
                     case 'newSubmission':
                         updateSubmission(update.data);
@@ -91,5 +95,5 @@ export function useWebSocketUpdates(): void {
             // Clear buffer to prevent stale closure dispatches
             bufferRef.current = [];
         };
-    }, [updateBuildStatus, updateSubmission, updateSubmissionProcessing]);
+    }, [updateBuildStatus, upsertAthenaResult, updateSubmission, updateSubmissionProcessing]);
 }

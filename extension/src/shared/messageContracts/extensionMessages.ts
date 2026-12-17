@@ -10,6 +10,7 @@ import type {
     SubmissionSummary,
 } from '@shared/types/apiResponses';
 import type { SubmissionSetupSnapshot } from '@shared/types/submissionSetup';
+import type { AiFeedbackSeverity } from '@shared/utils/aiFeedback';
 
 import type { AttemptId } from './domainTypes';
 import type { ArchivedCourse, CourseDetailData, RecentCourseNode } from './domainTypes';
@@ -118,6 +119,12 @@ export const ExtensionMsg = {
     ShowNudgeBanner: 'showNudgeBanner',
     HideNudgeBanner: 'hideNudgeBanner',
 
+    // AI feedback (Athena)
+    AiFeedbackRequestResult: 'aiFeedbackRequestResult',
+    AiFeedbackItems: 'aiFeedbackItems',
+    AiFeedbackItemsFailed: 'aiFeedbackItemsFailed',
+    AiFeedbackWorkspaceChanged: 'aiFeedbackWorkspaceChanged',
+
 } as const;
 
 /** Union of all Extension->Webview message type strings */
@@ -155,6 +162,28 @@ export interface IrisRunUiProjection {
     waiting: boolean;
     runState: IrisRunState | null;
     error?: { message?: string } | null;
+}
+
+/** One feedback item of an Athena result. Lines are 0-based and inclusive. */
+export interface AiFeedbackItem {
+    feedbackId: number;
+    title: string;
+    detail: string;
+    severity?: AiFeedbackSeverity;
+    location?: { path: string; startLine: number; endLine: number };
+    /** A comment thread for this item exists in the open workspace. */
+    hasThread: boolean;
+}
+
+/**
+ * `unavailable`: the server or course offers no AI feedback for this exercise.
+ * `settingsPath` is the Artemis page that resolves the failure, opened through `openWebsite`.
+ */
+export interface AiFeedbackRequestResult {
+    participationId: number;
+    outcome: 'accepted' | 'failed' | 'unavailable';
+    message?: string;
+    settingsPath?: string;
 }
 
 /** Payload definitions for each Extension->Webview message */
@@ -276,6 +305,7 @@ interface ExtensionMsgPayloads {
     // WebSocket
     websocketUpdate:
         | { updateType: 'newResult'; data: ResultSummary }
+        | { updateType: 'athenaResult'; data: ResultSummary }
         | { updateType: 'newSubmission'; data: SubmissionSummary }
         | { updateType: 'submissionProcessing'; data: { state: string; participationId: number; buildTimingInfo?: { buildStartDate?: string; estimatedCompletionDate?: string } } };
 
@@ -599,6 +629,16 @@ interface ExtensionMsgPayloads {
     // Proactive nudge banner
     showNudgeBanner: { title: string; sub: string; episodeId?: string; moment?: 'stuck' | 'abandon'; offerId?: string; timerMs: number };
     hideNudgeBanner: undefined;
+
+    // AI feedback (Athena)
+    aiFeedbackRequestResult: AiFeedbackRequestResult;
+    aiFeedbackItems: { participationId: number; resultId: number; items: AiFeedbackItem[] };
+    aiFeedbackItemsFailed: { participationId: number; resultId: number };
+    /**
+     * The workspace exercise or folders changed and every AI feedback thread is gone. Broadcast,
+     * because threads belong to the workspace and every open exercise view may list them.
+     */
+    aiFeedbackWorkspaceChanged: undefined;
 }
 
 /** Discriminated union of all Extension->Webview messages. */

@@ -19,7 +19,7 @@ import {
     type ProactiveLevel,
     SkeletonList,
 } from '@webview/components';
-import { BuildStatusStrip, ParticipationActions, SubmissionStatus } from '@webview/components/exercise';
+import { AiFeedbackSection, BuildStatusStrip, ParticipationActions, SubmissionStatus } from '@webview/components/exercise';
 import { type ExerciseType, isExerciseType } from '@webview/components/exercise/ParticipationActions';
 import { TestResultsOverlay } from '@webview/components/exercise/TestResultsOverlay';
 import { useExerciseStatusMessages } from '@webview/hooks/useExerciseStatusMessages';
@@ -171,6 +171,26 @@ export function ExerciseDetailView({ vscodeApi }: ExerciseDetailViewProps) {
             if (current?.id !== undefined) {
                 postCommand(vscodeApi, 'requestProactiveControl', { exerciseId: current.id, courseId: current.course?.id });
             }
+        }
+        if (msg.type === ExtensionMsg.AiFeedbackRequestResult) {
+            const { aiFeedbackRequest, setAiFeedbackRequest } = useExerciseDetailStore.getState();
+            const baselineResultId = aiFeedbackRequest[msg.participationId]?.baselineResultId ?? 0;
+            if (msg.outcome === 'failed') {
+                setAiFeedbackRequest(msg.participationId, {
+                    pending: false, baselineResultId, error: msg.message, settingsPath: msg.settingsPath,
+                });
+            } else if (msg.outcome === 'unavailable') {
+                setAiFeedbackRequest(msg.participationId, { pending: false, baselineResultId, unavailable: true });
+            }
+        }
+        if (msg.type === ExtensionMsg.AiFeedbackItems) {
+            useExerciseDetailStore.getState().setAiFeedbackItems(msg.resultId, msg.items);
+        }
+        if (msg.type === ExtensionMsg.AiFeedbackItemsFailed) {
+            useExerciseDetailStore.getState().markAiFeedbackLoadFailed(msg.resultId);
+        }
+        if (msg.type === ExtensionMsg.AiFeedbackWorkspaceChanged) {
+            useExerciseDetailStore.getState().clearAiFeedbackItems();
         }
     }, [vscodeApi, setExerciseData, setError, setProactiveControl]);
 
@@ -627,6 +647,15 @@ export function ExerciseDetailView({ vscodeApi }: ExerciseDetailViewProps) {
                             }}
                         />
                     </div>
+                )}
+
+                {participation && (
+                    <AiFeedbackSection
+                        vscodeApi={vscodeApi}
+                        exercise={exercise}
+                        participation={participation}
+                        results={participationId === undefined ? undefined : exerciseData.athenaResultsByParticipationId?.[participationId]}
+                    />
                 )}
 
             </Container>

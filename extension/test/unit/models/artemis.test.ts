@@ -104,6 +104,12 @@ suite('ArtemisFeedback', () => {
         assert.strictEqual(f.positive, true);
     });
 
+    test('keeps severity and hasLongFeedbackText', () => {
+        const f = parseArtemisFeedback({ severity: 'high', hasLongFeedbackText: true });
+        assert.strictEqual(f.severity, 'high');
+        assert.strictEqual(f.hasLongFeedbackText, true);
+    });
+
     test('handles missing optional fields', () => {
         const f = parseArtemisFeedback({});
         assert.strictEqual(f.id, undefined);

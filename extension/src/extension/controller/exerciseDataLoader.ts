@@ -1,11 +1,12 @@
 import type { CourseDetailData } from '@shared/messageContracts';
 import { toCourseDetailData } from '@shared/messageContracts';
 import type { PendingSubmissionStatus } from '@shared/types/apiResponses';
+import { isAthenaResult } from '@shared/utils/aiFeedback';
 import { displayedResult } from '@shared/utils/latestById';
 
 import type { ArtemisApiService } from '@extension/api';
 import { LogCategory, logger } from '@extension/services/loggingService';
-import type { ExerciseDetailsResponse } from '@extension/types';
+import type { ExerciseDetailsResponse, ResultSummary } from '@extension/types';
 import { ApiError, MalformedResponseError } from '@extension/types';
 
 /**
@@ -65,11 +66,24 @@ export async function fetchAndEnrichExerciseDetails(
 
     const participations = exerciseDetails.exercise?.studentParticipations ?? [];
     const pendingSubmissionsByParticipationId: Record<number, PendingSubmissionStatus> = {};
+    const athenaResultsByParticipationId: Record<number, ResultSummary[]> = {};
     const fatalErrors: Error[] = [];
 
     await Promise.all(participations.map(async (participation) => {
         if (!participation.id) { return; }
         const participationId = participation.id;
+
+        const athenaResults: ResultSummary[] = [];
+        for (const submission of participation.submissions ?? []) {
+            const buildResults = (submission.results ?? []).filter((result) => {
+                if (!isAthenaResult(result)) { return true; }
+                const { feedbacks: _feedbacks, ...withoutFeedbacks } = result;
+                athenaResults.push({ ...withoutFeedbacks, participationId });
+                return false;
+            });
+            if (submission.results) { submission.results = buildResults; }
+        }
+        if (athenaResults.length > 0) { athenaResultsByParticipationId[participationId] = athenaResults; }
 
         const [pendingResult, feedbacksResult] = await Promise.allSettled([
             api.getLatestPendingSubmission(participationId),
@@ -94,7 +108,28 @@ export async function fetchAndEnrichExerciseDetails(
 
         if (feedbacksResult.status === 'fulfilled') {
             const resultWithFeedbacks = feedbacksResult.value;
-            if (resultWithFeedbacks?.feedbacks?.length) {
+            if (resultWithFeedbacks && isAthenaResult(resultWithFeedbacks)) {
+                // The latest result is an AI feedback run, so its feedbacks must not land on a build.
+                // Read the displayed build result's feedbacks from its own details instead.
+                const buildPending = pendingResult.status === 'fulfilled' && !!pendingResult.value;
+                const target = displayedResult(participation.submissions, buildPending);
+                if (target?.id !== undefined) {
+                    try {
+                        target.feedbacks = await api.getResultDetails(participationId, target.id);
+                    } catch (err) {
+                        const fatal = classifyEnrichmentError(
+                            err,
+                            `Result details enrichment failed for participation ${participationId}`,
+                        );
+                        if (fatal) { fatalErrors.push(fatal); }
+                    }
+                } else {
+                    logger.warn(
+                        `Latest result for participation ${participationId} is an AI feedback run and no build result is displayed; skipping feedbacks`,
+                        LogCategory.API,
+                    );
+                }
+            } else if (resultWithFeedbacks?.feedbacks?.length) {
                 // Same endpoint as the Artemis webapp: one call returns the
                 // latest Result with feedbacks embedded, so there is no
                 // resultId lookup and no separate feedbacks call.
@@ -142,6 +177,7 @@ export async function fetchAndEnrichExerciseDetails(
     }
 
     exerciseDetails.pendingSubmissionsByParticipationId = pendingSubmissionsByParticipationId;
+    exerciseDetails.athenaResultsByParticipationId = athenaResultsByParticipationId;
     return exerciseDetails;
 }
 

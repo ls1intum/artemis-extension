@@ -5,6 +5,7 @@ import type { ExtensionToWebviewMessage, WebviewToExtensionMessage } from '@shar
 import type { ArtemisApiService } from '@extension/api';
 import type { AppStateManager } from '@extension/controller/appStateManager';
 import type { WebViewActionHandler } from '@extension/controller/types';
+import type { AiFeedbackService } from '@extension/services/aiFeedback';
 import type { AuthCancellationService, AuthManager, OidcLoginService } from '@extension/services/auth';
 import type { HandoverFailureStore } from '@extension/services/auth/handoverFailureStore';
 import type { CourseAccessStorageService } from '@extension/services/courseAccessStorageService';
@@ -73,4 +74,6 @@ export interface CommandContext {
      * await they issue, never after.
      */
     sessionEpoch: () => number;
+    /** Absent in tests that do not need it. */
+    aiFeedback?: AiFeedbackService;
 }

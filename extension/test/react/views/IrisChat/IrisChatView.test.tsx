@@ -709,6 +709,8 @@ describe('IrisChatView', () => {
 					navigationInFlight: false,
 					conversations: [],
 					workspaceExerciseId: 1,
+					detectionState: 'settled',
+					coursesUnavailable: false,
 				},
 			});
 
@@ -747,6 +749,8 @@ describe('IrisChatView', () => {
 					navigationInFlight: false,
 					conversations: [],
 					workspaceExerciseId: undefined,
+					detectionState: 'settled',
+					coursesUnavailable: false,
 				},
 			});
 
@@ -1013,7 +1017,6 @@ describe('IrisChatView', () => {
 			dispatchExtensionMessage({
 				type: 'loadMessages',
 				sessionId: OPEN,
-				artemisSessionId: 42,
 				messages: [{ id: 1, role: 'user', content: 'Loaded', timestamp: Date.now(), helpful: null }],
 			});
 
@@ -1156,7 +1159,6 @@ describe('IrisChatView', () => {
 			dispatchExtensionMessage({
 				type: 'loadMessages',
 				sessionId: OPEN,
-				artemisSessionId: 42,
 				messages: [
 					{
 						id: 10,

@@ -1,17 +1,18 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
-    "src/extension.ts",
-    "src/webview/index.tsx",
-    "src/extension/telemetry/noop.ts",
-    "src/extension/dataCollection/recording.ts",
-    "src/webview/views/StruggleDetection/stub.tsx",
+    "src/extension.ts!",
+    "src/webview/index.tsx!",
+    "src/extension/telemetry/noop.ts!",
+    "src/extension/dataCollection/recording.ts!",
+    "src/extension/dataCollection/noop.ts!",
+    "src/webview/views/StruggleDetection/stub.tsx!",
     "test/**/*.{ts,tsx}",
     ".mocharc.ui.yml",
     ".vscode-test.mjs"
   ],
   "project": [
-    "src/**/*.{ts,tsx}",
+    "src/**/*.{ts,tsx}!",
     "test/**/*.{ts,tsx}"
   ],
   "ignoreExportsUsedInFile": {
