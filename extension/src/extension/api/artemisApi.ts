@@ -659,17 +659,12 @@ export class ArtemisApiService {
         );
     }
 
-    /**
-     * Answer a solution offer with one of its buttons. Artemis records the choice inside the
-     * offer, re-sends the offer over the websocket and, unless the choice is `SKIP_SUMMARY`,
-     * starts the Iris run that carries it out.
-     */
-    async chooseSolution(sessionId: number, messageId: number, choice: SolutionChoice): Promise<IrisChatMessage> {
-        const response = await this.makeRequest(
+    /** Answer a solution offer; unless the choice is `SKIP_SUMMARY`, Artemis starts the Iris run that carries it out. */
+    async chooseSolution(sessionId: number, messageId: number, choice: SolutionChoice): Promise<void> {
+        await this.makeRequest(
             `/api/iris/sessions/${sessionId}/messages/${messageId}/solution-choice`,
             { method: 'POST', body: JSON.stringify({ choice }) },
         );
-        return parseApiObject<IrisChatMessage>('IrisChatMessage', await response.json());
     }
 
     /** Close an unanswered solution offer because the student left its session. */
