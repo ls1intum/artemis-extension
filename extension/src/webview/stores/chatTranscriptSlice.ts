@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand';
 
-import type { IrisRunUiProjection } from '@shared/messageContracts';
+import type { IrisRunUiProjection, SolutionChoice } from '@shared/messageContracts';
 import type { IrisActivityDTO, IrisRunState } from '@shared/types/apiResponses';
 
 import { mergeHistory } from '@webview/stores/mergeHistory';
@@ -102,6 +102,20 @@ export interface ChatTranscriptSlice {
     mergeLoadedMessages: (sessionId: number, messages: ChatMessage[]) => void;
     /** Patch the proactive outcome on the message with this Artemis id (optimistic collapse). */
     setProactiveOutcome: (messageId: number, outcome: NonNullable<ChatMessage['proactiveOutcome']>) => void;
+    /**
+     * Whether Artemis shows solution offers (its two toggles are on). Host-owned and not tied to
+     * a conversation; `false` until the host has read the toggles, so no button flashes up for a
+     * control-group student.
+     */
+    solutionChoiceEnabled: boolean;
+    setSolutionChoiceEnabled: (enabled: boolean) => void;
+    /**
+     * Optimistically answers the solution offer on the message with this Artemis id, so its
+     * buttons settle on the click. Artemis' re-sent offer replaces it; a refusal reverts it.
+     */
+    chooseSolutionLocally: (messageId: number, choice: SolutionChoice) => void;
+    /** Undoes {@link chooseSolutionLocally} after a refusal; leaves an answer Artemis sent alone. */
+    revertSolutionChoice: (messageId: number) => void;
     /**
      * Upserts by server `id`; messages without one always append (see
      * `upsertMessage`). `sessionId` is inert when omitted (the optimistic
@@ -326,6 +340,31 @@ export const createChatTranscriptSlice: StateCreator<
                     // upsertMessage keeps the optimistic-vs-chat-ws pair a single row (by id).
                     return { messages: upsertMessage(state.messages, message), liveEpisodeIds: nextLiveEpisodeIds };
                 }, false, 'addMessage');
+            },
+
+            solutionChoiceEnabled: false,
+            setSolutionChoiceEnabled: (enabled) => {
+                set({ solutionChoiceEnabled: enabled }, false, 'setSolutionChoiceEnabled');
+            },
+
+            chooseSolutionLocally: (messageId, choice) => {
+                set((state) => ({
+                    messages: state.messages.map((m) =>
+                        m.id === messageId && m.solutionOffer
+                            ? { ...m, solutionOffer: { ...m.solutionOffer, answered: true, outcome: choice, optimistic: true } }
+                            : m,
+                    ),
+                }), false, 'chooseSolutionLocally');
+            },
+
+            revertSolutionChoice: (messageId) => {
+                set((state) => ({
+                    messages: state.messages.map((m) =>
+                        m.id === messageId && m.solutionOffer?.optimistic
+                            ? { ...m, solutionOffer: { choices: m.solutionOffer.choices, answered: false } }
+                            : m,
+                    ),
+                }), false, 'revertSolutionChoice');
             },
 
             setProactiveOutcome: (messageId, outcome) => {

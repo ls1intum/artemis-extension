@@ -43,6 +43,25 @@ export type WebSocketDisplayStatus =
     | 'reconnecting'
     | 'disconnected';
 
+/**
+ * A button of an Iris solution offer, as Artemis names it (`IrisSolutionChoice`). The first two
+ * answer an offer of the complete solution, the last two the follow-up offer to summarize it.
+ */
+export type SolutionChoice = 'TRY_MYSELF' | 'SHOW_SOLUTION' | 'SUMMARIZE' | 'SKIP_SUMMARY';
+
+/**
+ * The `solution-offer` part of an Iris answer, projected for the chat. Artemis writes it only on
+ * answers of Iris and stores the student's response inside it, like the answer of a quiz.
+ */
+export interface SolutionOfferView {
+    /** The buttons in order; the first is the suggested one. */
+    choices: SolutionChoice[];
+    /** Set once the offer was answered or closed, whether by a click, a typed reply or a switch. */
+    answered: boolean;
+    /** The outcome Artemis recorded, when there is one (`TRY_MYSELF`, ..., `UNRELATED`, `CLOSED`). */
+    outcome?: string;
+}
+
 /** All Extension->Webview message types (const object for string-literal compatibility) */
 export const ExtensionMsg = {
     // View initialization
@@ -104,6 +123,8 @@ export const ExtensionMsg = {
     MergeSessionMessages: 'mergeSessionMessages',
     ConfirmSentMessage: 'confirmSentMessage',
     ShowChatNotice: 'showChatNotice',
+    SetSolutionChoiceEnabled: 'setSolutionChoiceEnabled',
+    SolutionChoiceFailed: 'solutionChoiceFailed',
 
     // Exercise/Repo responses
     UpdateRepoStatus: 'updateRepoStatus',
@@ -365,6 +386,7 @@ interface ExtensionMsgPayloads {
             origin?: 'proactive';
             proactiveOutcome?: 'DISMISSED' | 'RECOVERED' | 'ABANDONED';
             proactiveEpisodeId?: string;
+            solutionOffer?: SolutionOfferView;
             offer?: { offerId: string; moment: 'stuck' | 'abandon'; answered?: 'accept' | 'decline' | 'timeout' };
             activities?: IrisActivityDTO[];
             final?: boolean;
@@ -390,6 +412,7 @@ interface ExtensionMsgPayloads {
             origin?: 'proactive';
             proactiveOutcome?: 'DISMISSED' | 'RECOVERED' | 'ABANDONED';
             proactiveEpisodeId?: string;
+            solutionOffer?: SolutionOfferView;
             activities?: IrisActivityDTO[];
             final?: boolean;
         }>;
@@ -420,6 +443,7 @@ interface ExtensionMsgPayloads {
             origin?: 'proactive';
             proactiveOutcome?: 'DISMISSED' | 'RECOVERED' | 'ABANDONED';
             proactiveEpisodeId?: string;
+            solutionOffer?: SolutionOfferView;
             activities?: IrisActivityDTO[];
             final?: boolean;
         }>;
@@ -517,6 +541,17 @@ interface ExtensionMsgPayloads {
      * `openSessionError`, so this line is the only place they can answer.
      */
     showChatNotice: { text: string; tone?: 'info' | 'error' };
+    /**
+     * Whether Artemis shows solution offers: its feature toggles `IrisSolutionChoice` and
+     * `IrisSolutionOfferGroup` are both on. Without it the chat renders no offer buttons,
+     * matching the web client, whose control group sees none.
+     */
+    setSolutionChoiceEnabled: { enabled: boolean };
+    /**
+     * A click on a solution offer that Artemis did not accept. The webview drops its optimistic
+     * choice for that message; the error itself travels as a chat notice.
+     */
+    solutionChoiceFailed: { sessionId: number; messageId: number };
 
     // Exercise/Repo responses
     updateRepoStatus: {

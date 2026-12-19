@@ -21,6 +21,7 @@ import {
 import type { AskIrisOutcome } from '@extension/services/iris/chat/chatNavigationController';
 import type { IrisChatSendAttempt } from '@extension/services/iris/chat/chatSendController';
 import { ProactiveChatPresenter } from '@extension/services/iris/chat/proactiveChatPresenter';
+import { SolutionOfferCoordinator } from '@extension/services/iris/chat/solutionOfferCoordinator';
 import { IrisConversationService } from '@extension/services/iris/conversation/conversationService';
 import { transcriptMessage } from '@extension/services/iris/conversation/messageFormatting';
 import { IrisRunStateMachine } from '@extension/services/iris/irisRunStateMachine';
@@ -106,6 +107,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
     /** Last conversation announced to the webview, so a navigation can be told
      *  apart from a plain state emit (an overview refresh, a send settling). */
     private _lastAnnouncedSessionId: number | undefined;
+    private readonly _solutionOffers: SolutionOfferCoordinator;
 
     /**
      * Single owner of the Iris run state machine. Shared by the WS handler
@@ -243,6 +245,8 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
         this._chatDiagnosticsService = new ChatDiagnosticsService(
             this._courseCatalog, this._workspaceTracker, sessionIdentity, exerciseRegistry, getConversation,
         );
+        this._solutionOffers = new SolutionOfferCoordinator(
+            this._artemisApiService, getConversation, post, (choice) => this._sendController.chooseSolution(choice));
         this._websocketMessageHandler = new IrisWebSocketMessageHandler(
             this._websocketService, () => this._irisSessionManager, post, this._runs, getConversation,
         );
@@ -427,6 +431,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
         const sessionId = this._conversation?.state.snapshot().currentSessionId;
         if (sessionId === this._lastAnnouncedSessionId) { return; }
         this._lastAnnouncedSessionId = sessionId;
+        void this._solutionOffers.publishEnabled();
         this._availability.clearBanners();
         this._sendController.resetRunsAndRecovery();
         // The banners above were taken down for the conversation the student
@@ -448,6 +453,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
 
     private async _sendInitData(): Promise<void> {
         this._viewStatePresenter.postSnapshot();
+        void this._solutionOffers.publishEnabled();
         // A re-created webview starts with an empty live-episode set; replay the last
         // snapshot BEFORE messages hydrate so the live episode never renders folded.
         // Synchronous on purpose: it must not introduce an await between the state
@@ -609,6 +615,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
 
     protected _handleCommand(message: Extract<WebviewToExtensionMessage, { type: 'command' }>): void {
         try {
+            if (this._solutionOffers.handleCommand(message)) { return; }
             switch (message.command) {
                 case WebviewCmd.SendMessage: {
                     const { text, localId, sessionId } = getPayload<WebCmd<'sendMessage'>>(message);

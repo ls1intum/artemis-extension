@@ -6,6 +6,8 @@ import { memo, useMemo, useState } from 'react';
 // @ts-expect-error - streamdown is ESM but TypeScript Node16 resolution complains (TS1479). esbuild handles at bundle time.
 import { Streamdown } from 'streamdown';
 
+import type { SolutionChoice as SolutionChoiceValue } from '@shared/messageContracts';
+
 import { useStreamdownConfig } from '@webview/hooks/useStreamdownConfig';
 import { formatRelativeTime } from '@webview/utils/formatRelativeTime';
 import { activityTrailSummary } from '@webview/views/IrisChat/activityLabels';
@@ -13,6 +15,7 @@ import type { ChatMessage } from '@webview/views/IrisChat/types';
 
 import { ActivityFeed } from './ActivityFeed';
 import styles from './MessageBubble.module.css';
+import { SolutionChoice } from './SolutionChoice';
 
 interface MessageBubbleProps {
     message: ChatMessage;
@@ -48,6 +51,13 @@ interface MessageBubbleProps {
      * collapses a DISMISSED row (the episode-level fold is the only collapse).
      */
     grouped?: boolean;
+    /**
+     * Invoked when the student clicks a button of this answer's solution offer. Absent while
+     * Artemis shows no offers, in which case the offer renders nothing, as in the web client.
+     */
+    onSolutionChoice?: (messageId: number, choice: SolutionChoiceValue) => void;
+    /** The offer's buttons are inert (Iris is answering, or it is not the latest offer). */
+    solutionChoiceDisabled?: boolean;
 }
 
 function MessageBubbleComponent({
@@ -59,6 +69,8 @@ function MessageBubbleComponent({
     onDismiss,
     onOfferAnswer,
     grouped,
+    onSolutionChoice,
+    solutionChoiceDisabled,
 }: MessageBubbleProps) {
     const [expanded, setExpanded] = useState(false);
     const isAssistant = message.role === 'assistant';
@@ -96,6 +108,12 @@ function MessageBubbleComponent({
     // answer, and its floating bar would otherwise cover the error footer below the bubble (#368).
     const offer = message.offer;
     const showOfferButtons = isProactive && !grouped && !!offer && !offer.answered && !!onOfferAnswer && !isFailed;
+    const solutionOffer = message.solutionOffer;
+    const showSolutionChoice = isAssistant && !!solutionOffer && solutionOffer.choices.length > 0
+        && message.id !== undefined && !!onSolutionChoice && !isDraft;
+    // Only a choice that is one of the offer's buttons stays visible; an offer that ended otherwise
+    // (a typed reply, a switch) keeps all its buttons, disabled.
+    const selectedSolutionChoice = solutionOffer?.choices.find((choice) => choice === solutionOffer.outcome);
 
     return (
         <div
@@ -160,6 +178,14 @@ function MessageBubbleComponent({
                                     {message.content}
                                 </Streamdown>
                             </div>
+                            {showSolutionChoice && solutionOffer && (
+                                <SolutionChoice
+                                    choices={solutionOffer.choices}
+                                    selected={selectedSolutionChoice}
+                                    disabled={solutionOffer.answered || !!solutionChoiceDisabled}
+                                    onChoose={(choice) => onSolutionChoice?.(message.id as number, choice)}
+                                />
+                            )}
                             {collapsible && expanded && (
                                 <button
                                     type="button"
@@ -302,6 +328,9 @@ const areEqual = (prev: MessageBubbleProps, next: MessageBubbleProps) => {
         prev.message.activities === next.message.activities &&
         prev.message.offer?.offerId === next.message.offer?.offerId &&
         prev.message.offer?.answered === next.message.offer?.answered &&
+        prev.message.solutionOffer === next.message.solutionOffer &&
+        prev.solutionChoiceDisabled === next.solutionChoiceDisabled &&
+        prev.onSolutionChoice === next.onSolutionChoice &&
         prev.isDraft === next.isDraft &&
         prev.grouped === next.grouped &&
         prev.retryDisabled === next.retryDisabled &&
