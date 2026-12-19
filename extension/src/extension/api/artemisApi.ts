@@ -5,6 +5,7 @@ import {
     postLogout,
 } from '@extension/api/credentialEndpoints';
 import { fetchWithTimeout } from '@extension/api/fetchWithTimeout';
+import { isSameOrigin } from '@extension/api/sameOrigin';
 import { LoginOptionsResponse } from '@extension/domain/auth';
 import type { ProblemStatementRenderRequest, RenderedProblemStatementDTO } from '@extension/domain/problemStatementRendering';
 import { AuthManager } from '@extension/services/auth/authManager';
@@ -93,6 +94,31 @@ export class ArtemisApiService {
         this._authExpiredFired = false;
     }
 
+    /**
+     * The server answered 401 to a request or a websocket handshake that carried the credential with
+     * revision `revision`: the session behind that token has ended. Clear the credential and fire the
+     * auth-expired handler, at most once until {@link resetAuthExpiredGuard}.
+     *
+     * Returns false, doing nothing, when the credential has been replaced since the caller read it:
+     * a slow request can be told its token is dead long after the user signed in again, and clearing
+     * then would sign them out of a session this response knows nothing about.
+     */
+    public async handleSessionEnded(revision: number): Promise<boolean> {
+        const cleared = await this.authManager.clearIfUnchanged(revision);
+        if (!cleared) {
+            return false;
+        }
+        // Fire-and-forget so the caller is not blocked on UI. The guard stops concurrent 401s from
+        // stacking duplicate prompts.
+        if (!this._authExpiredFired && this._onAuthExpired) {
+            this._authExpiredFired = true;
+            void Promise.resolve(this._onAuthExpired()).catch(err => {
+                logger.error('Error in onAuthExpired handler', LogCategory.AUTH, err);
+            });
+        }
+        return true;
+    }
+
     protected getServerUrl(): string {
         return resolveServerUrl();
     }
@@ -116,22 +142,14 @@ export class ArtemisApiService {
 
         if (!response.ok) {
             if (response.status === 401) {
-                // Only the credential this request actually used. A slow request can be told its token
-                // is dead long after the user has signed in again, and clearing then would sign them
-                // out of a session this response knows nothing about.
-                const cleared = await this.authManager.clearIfUnchanged(revision);
-                if (!cleared) {
-                    // A newer credential is live. Firing the auth-expired handler would tear down the
-                    // session for that credential even though its own token was never rejected.
-                    throw new ApiError(`Request failed: ${response.status}`, response.status);
-                }
-                // Fire callback at most once to prevent duplicate prompts from concurrent 401s.
-                // Fire-and-forget so the ApiError throws immediately without blocking on UI.
-                if (!this._authExpiredFired && this._onAuthExpired) {
-                    this._authExpiredFired = true;
-                    void Promise.resolve(this._onAuthExpired()).catch(err => {
-                        logger.error('Error in onAuthExpired handler', LogCategory.AUTH, err);
-                    });
+                // Only a 401 from the configured Artemis server, for a request that carried a credential,
+                // means the session ended. A request with no credential was never signed in, and an
+                // answer from another host (a redirect) says nothing about this credential.
+                if (Object.keys(headers).length > 0 && isSameOrigin(url, response.url)) {
+                    const cleared = await this.handleSessionEnded(revision);
+                    if (!cleared) {
+                        throw new ApiError(`Request failed: ${response.status}`, response.status);
+                    }
                 }
                 throw new ApiError('Authentication failed. Please log in again.', 401);
             }

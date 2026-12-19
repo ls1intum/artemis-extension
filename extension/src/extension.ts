@@ -11,6 +11,7 @@ import {
     WalkthroughNavigator,
 } from '@extension/activation/onboarding';
 import { ArtemisApiService } from '@extension/api';
+import { postLogout } from '@extension/api/credentialEndpoints';
 import type { DataCollectionHandle } from '@extension/dataCollection/types';
 import { ArtemisWebviewProvider, BuildErrorCodeLensProvider, ChatWebviewProvider } from '@extension/provider';
 import { AiFeedbackService, AiFeedbackThreads } from '@extension/services/aiFeedback';
@@ -95,7 +96,10 @@ export async function activate(context: vscode.ExtensionContext) {
 	});
 	context.subscriptions.push(sessionIdentity);
 
-	const artemisWebsocketService = new ArtemisWebsocketService(authManager);
+	const artemisWebsocketService = new ArtemisWebsocketService(
+		authManager,
+		revision => artemisApiService.handleSessionEnded(revision),
+	);
 	const buildErrorCodeLensProvider = new BuildErrorCodeLensProvider();
 	const exerciseRegistry = new ExerciseRegistry();
 	const sensorHub = new VsCodeSensorHub(capabilities);
@@ -532,7 +536,8 @@ export async function activate(context: vscode.ExtensionContext) {
 	if (theiaEnv.isTheia) {
 		// Theia tool tokens have a fixed 1-day lifetime and the operator
 		// injects credentials only once at session boot, so a 401 means the
-		// session is unrecoverable from inside the extension. Direct the
+		// token expired or the web session that minted it ended. Either way
+		// the session is unrecoverable from inside the extension. Direct the
 		// student back to "Open Online IDE" to start a fresh session.
 		artemisApiService.onAuthExpired = () => {
 			void updateAuthContext(false);
@@ -632,7 +637,8 @@ export async function activate(context: vscode.ExtensionContext) {
 		// login view: a token issued by the previous server is not valid on a different
 		// one. Server identity is compared by normalized key (protocol, host, non-default
 		// port, path), so trailing slashes and default ports do not trigger a logout.
-		let lastServerKey = normalizeServerUrl(resolveServerUrl()) ?? resolveServerUrl();
+		let lastServerUrl = resolveServerUrl();
+		let lastServerKey = normalizeServerUrl(lastServerUrl) ?? lastServerUrl;
 		context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(async event => {
 			if (!event.affectsConfiguration(`${VSCODE_CONFIG.ARTEMIS_SECTION}.${VSCODE_CONFIG.SERVER_URL_KEY}`)) {
 				return;
@@ -642,6 +648,8 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (serverKey === lastServerKey) {
 				return;
 			}
+			const previousServerUrl = lastServerUrl;
+			lastServerUrl = newServerUrl;
 			lastServerKey = serverKey;
 			// Before the credential check on purpose: a server change while logged
 			// out must still drop the previous server's courses from every
@@ -670,6 +678,9 @@ export async function activate(context: vscode.ExtensionContext) {
 				}
 
 				logger.info('Artemis server URL changed; clearing credentials stored for the previous server', LogCategory.CONFIG);
+				// End the old session on the server that issued it. Not awaited: the credential must be
+				// gone before the new server can be asked anything, and `headers` already carries it.
+				void postLogout(() => previousServerUrl, headers);
 				const cleared = await authManager.clearIfUnchanged(revision);
 				if (!cleared) {
 					// A login for the new server committed while this was running. Its credential survives,

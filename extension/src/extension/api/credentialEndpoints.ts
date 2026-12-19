@@ -226,11 +226,9 @@ export async function authenticateWithPassword(
  * not trigger the shared 401 handler, which would re-clear auth and fire the
  * auth-expired callback during an intentional logout.
  *
- * Artemis JWTs are strictly stateless: `PublicUserJwtResource.logout()` only
- * sets `Set-Cookie: jwt=; Max-Age=0`, with no blacklist and no server-side
- * invalidation. The extension keeps the JWT in VS Code secrets rather than a
- * cookie jar, so fetch() discards that header. The call exists purely for
- * protocol symmetry with the Artemis webapp.
+ * The credential goes out in the mode's own format (cookie on Desktop, Bearer in Theia), because
+ * the server ends the session that the token identifies. An older server only clears the cookie,
+ * which fetch() discards here, so against one the call is harmless protocol symmetry.
  */
 export async function postLogout(
     resolveServerUrl: () => string,
