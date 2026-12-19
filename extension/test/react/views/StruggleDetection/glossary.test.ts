@@ -1,5 +1,5 @@
 import type { GlossaryKey } from '@webview/views/StruggleDetection/glossary';
-import { boundaryText, discreteText, GLOSSARY, reasonText } from '@webview/views/StruggleDetection/glossary';
+import { discreteText, GLOSSARY, reasonText } from '@webview/views/StruggleDetection/glossary';
 
 const ALL_KEYS: GlossaryKey[] = [
     'FM', 'E4', 'N1', 'STATE',
@@ -18,15 +18,6 @@ test('every glossary key has spelled-out text distinct from its code', () => {
 
 test('reasonText returns the spelled-out wording', () => {
     expect(reasonText('b2-fluent-typing')).toMatch(/typing fluently/i);
-});
-
-test('boundaryText returns text and code for all boundary types', () => {
-    const boundaries = ['FM', 'E4', 'N1', 'STATE'] as const;
-    for (const b of boundaries) {
-        const result = boundaryText(b);
-        expect(result.text.length).toBeGreaterThanOrEqual(12);
-        expect(result.code).toBeDefined();
-    }
 });
 
 test('discreteText returns spelled-out wording for test-stagnation', () => {

@@ -6,6 +6,8 @@ export interface ArtemisFeedback {
     readonly credits?: number;
     readonly type?: 'AUTOMATIC' | 'MANUAL';
     readonly positive?: boolean;
+    readonly severity?: string;
+    readonly hasLongFeedbackText?: boolean;
     readonly testCase?: { id?: number; testName?: string };
 }
 
@@ -23,6 +25,8 @@ export function parseArtemisFeedback(data: unknown): ArtemisFeedback {
         credits: typeof d.credits === 'number' ? d.credits : undefined,
         type: typeof d.type === 'string' ? d.type as 'AUTOMATIC' | 'MANUAL' : undefined,
         positive: typeof d.positive === 'boolean' ? d.positive : undefined,
+        severity: typeof d.severity === 'string' ? d.severity : undefined,
+        hasLongFeedbackText: typeof d.hasLongFeedbackText === 'boolean' ? d.hasLongFeedbackText : undefined,
         testCase: rawTestCase && typeof rawTestCase === 'object' ? {
             id: typeof rawTestCase.id === 'number' ? rawTestCase.id : undefined,
             testName: typeof rawTestCase.testName === 'string' ? rawTestCase.testName : undefined,
@@ -83,6 +87,7 @@ export interface ArtemisResult {
     readonly successful?: boolean;
     readonly score?: number;
     readonly rated?: boolean;
+    readonly assessmentType?: string;
     readonly feedbacks?: ArtemisFeedback[];
     readonly participation?: ArtemisParticipation;
     readonly assessor?: ArtemisUser;
@@ -99,6 +104,7 @@ export function parseArtemisResult(data: unknown): ArtemisResult {
         successful: typeof d.successful === 'boolean' ? d.successful : undefined,
         score: typeof d.score === 'number' ? d.score : undefined,
         rated: typeof d.rated === 'boolean' ? d.rated : undefined,
+        assessmentType: typeof d.assessmentType === 'string' ? d.assessmentType : undefined,
         feedbacks: Array.isArray(d.feedbacks) ? d.feedbacks.map(f => parseArtemisFeedback(f)) : undefined,
         participation: d.participation && typeof d.participation === 'object' ? parseArtemisParticipation(d.participation) : undefined,
         assessor: d.assessor && typeof d.assessor === 'object' ? parseArtemisUser(d.assessor) : undefined,
@@ -134,9 +140,12 @@ export function parseArtemisParticipation(data: unknown): ArtemisParticipation {
  * never the secret. `repositoryUri` is what ties an entry to a participation,
  * which is the only way to learn the id needed to revoke it.
  */
+export type GitTokenKind = 'student' | 'staff';
+
 export interface VcsAccessTokenOverview {
     id: number;
-    tokenType: string;
+    /** A student token belongs to a participation, a staff token to a repository of an exercise. */
+    kind: GitTokenKind;
     exerciseId?: number;
     repositoryUri?: string;
 }

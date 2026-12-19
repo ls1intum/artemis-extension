@@ -57,6 +57,9 @@ export const WebviewCmd = {
     CheckRepositoryStatus: 'checkRepositoryStatus',
     ViewBuildLog: 'viewBuildLog',
     GoToSource: 'goToSource',
+    RequestAiFeedback: 'requestAiFeedback',
+    LoadAiFeedback: 'loadAiFeedback',
+    RevealAiFeedback: 'revealAiFeedback',
 
     // Utility
     OpenWebsite: 'openWebsite',
@@ -184,6 +187,10 @@ interface WebviewCmdPayloads {
     checkRepositoryStatus: undefined;
     viewBuildLog: { participationId: number; resultId?: number };
     goToSource: { participationId: number; resultId?: number };
+    requestAiFeedback: { exerciseId: number; participationId: number };
+    /** `repositoryUri` is the participation's repository; threads appear only when it is the workspace's. */
+    loadAiFeedback: { participationId: number; resultId: number; repositoryUri?: string };
+    revealAiFeedback: { participationId: number; feedbackId: number };
 
     // Utility
     openWebsite: { path?: string };
@@ -361,6 +368,9 @@ const PAYLOAD_REQUIRED: readonly Exclude<WebviewCmd, PayloadlessCmd>[] = [
     WebviewCmd.FreshSsrPreview,
     WebviewCmd.ViewBuildLog,
     WebviewCmd.GoToSource,
+    WebviewCmd.RequestAiFeedback,
+    WebviewCmd.LoadAiFeedback,
+    WebviewCmd.RevealAiFeedback,
     WebviewCmd.OpenClonedRepository,
     WebviewCmd.TestResultsOverviewOpened,
     WebviewCmd.TestResultsOverviewClosed,

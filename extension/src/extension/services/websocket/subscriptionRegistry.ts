@@ -1,5 +1,7 @@
 import type { Client, IMessage, StompSubscription } from '@stomp/stompjs';
 
+import { isAthenaResult } from '@shared/utils/aiFeedback';
+
 import { LogCategory, logger } from '@extension/services/loggingService';
 import type { WebSocketMessageHandler } from '@extension/types';
 import { parseProgrammingSubmission, parseResultDTO, parseSubmissionProcessingMessage } from '@extension/types';
@@ -51,7 +53,7 @@ export class SubscriptionRegistry {
         this._subscribeToTopic(
             WEBSOCKET_TOPICS.NEW_RESULTS,
             (data) => parseResultDTO(data),
-            (handler, result) => handler.onNewResult?.(result),
+            (handler, result) => (isAthenaResult(result) ? handler.onNewAthenaResult?.(result) : handler.onNewResult?.(result)),
             (result) => `Received new result: score=${result.score}, successful=${result.successful}`,
         );
     }

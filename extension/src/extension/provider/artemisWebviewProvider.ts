@@ -252,6 +252,11 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
                 this._broadcaster.broadcast({ type: ExtensionMsg.UpdateNoAiStatus, isNoAiDetected });
             }),
         );
+        if (deps.aiFeedback) {
+            this._disposables.push(deps.aiFeedback.onDidChangeWorkspace(() => {
+                this._broadcaster.broadcast({ type: ExtensionMsg.AiFeedbackWorkspaceChanged });
+            }));
+        }
 
         // 8. Navigation facade — constructed BEFORE the message handler because
         //    the message handler receives the facade as its actionHandler.
@@ -307,6 +312,7 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
             this._liveEngineFeed,
             this._proactivePreference,
             deps.proactiveControl,
+            deps.aiFeedback,
         );
         this._messageHandler.setAuthContextUpdater(this._authContextUpdater);
 
@@ -351,8 +357,10 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
         //     a re-fetch + PS re-render so test-case checkmarks stay current.
         this._submissionWsHandler = new SubmissionWebSocketHandler(
             (msg) => this._postMessageSafe(msg),
+            (msg) => this._broadcaster.broadcast(msg),
             (result) => this._buildDiagnosticsService.handleBuildResult(result),
             (result) => this._onResultForPSRefresh(result),
+            (result) => this._appStateManager.upsertAthenaResult(result),
         );
 
         this._authFlowHandler = new AuthFlowHandler(

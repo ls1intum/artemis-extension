@@ -33,6 +33,7 @@ interface ArtemisSubmission {
 export interface ProgrammingSubmission extends ArtemisSubmission {
     readonly commitHash?: string;
     readonly buildArtifact?: boolean;
+    readonly submitted?: boolean;
 }
 
 export function parseProgrammingSubmission(data: unknown): ProgrammingSubmission {
@@ -50,6 +51,7 @@ export function parseProgrammingSubmission(data: unknown): ProgrammingSubmission
         id: d.id,
         commitHash: typeof d.commitHash === 'string' ? d.commitHash : undefined,
         buildArtifact: typeof d.buildArtifact === 'boolean' ? d.buildArtifact : undefined,
+        submitted: typeof d.submitted === 'boolean' ? d.submitted : undefined,
         submissionDate: typeof d.submissionDate === 'string' ? d.submissionDate : undefined,
         type: typeof d.type === 'string' ? d.type : undefined,
         participation: d.participation && typeof d.participation === 'object' ? parseArtemisParticipation(d.participation) : undefined,

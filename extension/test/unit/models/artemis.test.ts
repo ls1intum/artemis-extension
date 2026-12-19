@@ -1,11 +1,10 @@
 import * as assert from 'assert';
 
+import { parseArtemisFeedback, parseArtemisResult } from '@extension/domain/core';
 import {
     aiChoiceOf,
     ApiError,
-    parseArtemisFeedback,
     parseArtemisParticipation,
-    parseArtemisResult,
     parseArtemisUser,
     parseBuildLogEntry,
     parseIrisHealthStatus,
@@ -102,6 +101,12 @@ suite('ArtemisFeedback', () => {
         assert.strictEqual(f.credits, 5);
         assert.strictEqual(f.type, 'MANUAL');
         assert.strictEqual(f.positive, true);
+    });
+
+    test('keeps severity and hasLongFeedbackText', () => {
+        const f = parseArtemisFeedback({ severity: 'high', hasLongFeedbackText: true });
+        assert.strictEqual(f.severity, 'high');
+        assert.strictEqual(f.hasLongFeedbackText, true);
     });
 
     test('handles missing optional fields', () => {

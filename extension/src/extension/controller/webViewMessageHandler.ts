@@ -4,6 +4,7 @@ import type { ExtensionToWebviewMessage, WebviewToExtensionMessage } from '@shar
 import { getCommand } from '@shared/messageContracts';
 
 import { ArtemisApiService } from '@extension/api';
+import type { AiFeedbackService } from '@extension/services/aiFeedback';
 import { AuthCancellationService, AuthManager, OidcLoginService } from '@extension/services/auth';
 import type { HandoverFailureStore } from '@extension/services/auth/handoverFailureStore';
 import type { CourseAccessStorageService } from '@extension/services/courseAccessStorageService';
@@ -15,6 +16,7 @@ import { ArtemisWebsocketService } from '@extension/services/websocket';
 import { GitService, LocalCloneStore, SubmissionSetupService } from '@extension/services/workspace';
 
 import { AppStateManager } from './appStateManager';
+import { AiFeedbackCommands } from './commands/aiFeedbackCommands';
 import { AuthCommandModule } from './commands/authCommands';
 import { BuildLogCommands } from './commands/buildLogCommands';
 import { ExerciseLifecycleCommands } from './commands/exerciseLifecycleCommands';
@@ -70,6 +72,7 @@ export class WebViewMessageHandler {
         struggleLiveFeed?: { subscribe(sink: (msg: ExtensionToWebviewMessage) => void): void; unsubscribe(sink: (msg: ExtensionToWebviewMessage) => void): void; dropSink(sink: (msg: ExtensionToWebviewMessage) => void): void },
         proactivePreference?: ProactivePreferenceService,
         proactiveControl?: CommandContext['proactiveControl'],
+        aiFeedback?: AiFeedbackService,
     ) {
         this._websocketService = websocketService;
         const context: CommandContext = {
@@ -91,6 +94,7 @@ export class WebViewMessageHandler {
             struggleLiveFeed,
             proactivePreference,
             proactiveControl,
+            aiFeedback,
             sessionEpoch: () => courseCatalog?.currentEpoch ?? 0,
         };
 
@@ -124,6 +128,7 @@ export class WebViewMessageHandler {
             new BuildLogCommands(context),
             new ExerciseLifecycleCommands(context),
             new ProactiveControlCommandModule(context),
+            new AiFeedbackCommands(context),
         ];
 
         modules.forEach(module => {

@@ -42,8 +42,6 @@ export interface ChatShellState {
      * cold-start view tell "detection has not answered yet" and "detection
      * could not reach the server" apart from "there is genuinely nothing
      * open" (`courseId`/`currentSessionId`/`workspaceExerciseId` all null).
-     * Defaults to `'settled'` so a fixture that omits the field reads as an
-     * already-resolved snapshot, not a permanently-pending detection.
      */
     detectionState: DetectionUiState;
     /**
@@ -178,12 +176,8 @@ export const useChatStore = create<ChatState>()(
                     exercises: state.exercises,
                     courses: state.courses,
                     hasReceivedInitialIrisState: true,
-                    // The wire type marks this required (the presenter always
-                    // fills it); the fallback keeps a fixture that omits it
-                    // reading as an already-settled snapshot rather than a
-                    // permanently-pending detection.
-                    detectionState: state.detectionState ?? 'settled',
-                    coursesUnavailable: state.coursesUnavailable ?? false,
+                    detectionState: state.detectionState,
+                    coursesUnavailable: state.coursesUnavailable,
                     courseId: state.courseId ?? null,
                     courseTitle: state.courseTitle ?? null,
                     currentSessionId: state.currentSessionId ?? null,

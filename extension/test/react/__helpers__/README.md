@@ -34,27 +34,27 @@ const mockApi = createMockVsCodeApi({
 
 ### dispatchExtensionMessage(message)
 
-Dispatches a message from the extension to the webview, simulating extension-to-webview communication.
+Dispatches a message from the extension to the webview, simulating extension-to-webview communication. The message must match the contract `ExtensionToWebviewMessage`, so a test cannot send a shape the host never sends.
 
 **Usage:**
 
 ```typescript
 import { dispatchExtensionMessage } from '@test/react/__helpers__/vscodeApi';
 
-// Typed format (preferred)
-dispatchExtensionMessage({
-  type: 'showLoading',
-  payload: { message: 'Loading...' },
-});
-
-// Legacy command format
-dispatchExtensionMessage({
-  command: 'loginError',
-  error: 'Invalid credentials',
-});
+dispatchExtensionMessage({ type: 'showLoading', message: 'Loading...' });
 ```
 
 **Note:** Components listen for these messages via `window.addEventListener('message', handler)`.
+
+### makeIrisState(overrides?)
+
+Builds a complete `updateIrisState` snapshot. Pass only the fields the test is about.
+
+```typescript
+import { makeIrisState } from '@test/react/__helpers__/irisState';
+
+dispatchExtensionMessage({ type: 'updateIrisState', state: makeIrisState({ courseId: 42 }) });
+```
 
 ### renderWithProviders(ui, options?)
 
@@ -147,10 +147,7 @@ it('sends login command via postMessage', async () => {
 it('shows loading state on showLoading message', async () => {
   render(<LoginView vscodeApi={mockApi} />);
 
-  dispatchExtensionMessage({
-    type: 'showLoading',
-    payload: { message: 'Loading...' },
-  });
+  dispatchExtensionMessage({ type: 'showLoading', message: 'Loading...' });
 
   await waitFor(() => {
     expect(screen.getByText('Loading...')).toBeInTheDocument();

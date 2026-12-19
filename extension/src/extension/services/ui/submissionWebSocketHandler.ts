@@ -1,5 +1,6 @@
 import type { ExtensionToWebviewMessage } from '@shared/messageContracts';
 import { ExtensionMsg } from '@shared/messageContracts';
+import { isAthenaResult } from '@shared/utils/aiFeedback';
 
 import { toFeedbackSummary } from '@extension/services/ui/resultSummaryMappers';
 import type { ResultSummary, SubmissionSummary } from '@extension/types';
@@ -12,26 +13,45 @@ import {
 } from '@extension/types';
 
 export class SubmissionWebSocketHandler {
+    /**
+     * `_postMessage` reaches the sidebar only; `_broadcast` reaches the sidebar and every
+     * fullscreen panel, since a panel can request AI feedback and waits for its Athena result.
+     */
     constructor(
         private readonly _postMessage: (msg: ExtensionToWebviewMessage) => void,
+        private readonly _broadcast: (msg: ExtensionToWebviewMessage) => void,
         private readonly _onBuildResult?: (result: ResultDTO) => void,
         private readonly _onResultReceived?: (result: ResultDTO) => void,
+        /** Runs before the broadcast, so an init built in response already holds the result. */
+        private readonly _onAthenaResult?: (result: ResultSummary) => void,
     ) {}
 
     public createHandler(): WSHandler {
         return {
             onNewResult: (result: ResultDTO) => this.handleNewResult(result),
+            onNewAthenaResult: (result: ResultDTO) => this.handleNewAthenaResult(result),
             onNewSubmission: (submission: ProgrammingSubmission) => this.handleNewSubmission(submission),
             onSubmissionProcessing: (message: SubmissionProcessingMessage) => this.handleSubmissionProcessing(message),
         };
     }
 
-    public handleNewResult(result: ResultDTO): void {
-        const summary: ResultSummary = {
+    public handleNewAthenaResult(result: ResultDTO): void {
+        const summary = this.toResultSummary(result);
+        this._onAthenaResult?.(summary);
+        this._broadcast({
+            type: ExtensionMsg.WebsocketUpdate,
+            updateType: 'athenaResult',
+            data: summary,
+        });
+    }
+
+    private toResultSummary(result: ResultDTO): ResultSummary {
+        return {
             id: result.id,
             completionDate: result.completionDate,
             successful: result.successful,
             score: result.score,
+            assessmentType: result.assessmentType,
             testCaseCount: result.testCaseCount,
             passedTestCaseCount: result.passedTestCaseCount,
             codeIssueCount: result.codeIssueCount,
@@ -39,6 +59,10 @@ export class SubmissionWebSocketHandler {
             participationId: result.participation?.id,
             buildFailed: result.submission?.buildFailed,
         };
+    }
+
+    public handleNewResult(result: ResultDTO): void {
+        const summary = this.toResultSummary(result);
         this._postMessage({
             type: ExtensionMsg.WebsocketUpdate,
             updateType: 'newResult',
@@ -54,7 +78,8 @@ export class SubmissionWebSocketHandler {
             submissionDate: submission.submissionDate,
             buildFailed: submission.buildFailed,
             commitHash: submission.commitHash,
-            results: submission.results?.map(r => ({
+            submitted: submission.submitted,
+            results: submission.results?.filter(r => !isAthenaResult(r)).map(r => ({
                 id: r.id,
                 completionDate: r.completionDate,
                 successful: r.successful,

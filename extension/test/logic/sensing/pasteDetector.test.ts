@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { detectPastes, normalizePasteText } from '@extension/services/sensing/collectors/paste';
-import type { TextChangeSignal } from '@extension/services/sensing/types';
+import { normalizePasteText, qualifyPasteCandidate, snapshotPasteCandidate } from '@extension/services/sensing/collectors/paste';
+import type { PasteSignal, TextChangeSignal } from '@extension/services/sensing/types';
+
+/** The two halves the live hub runs around its clipboard read, without the read in between. */
+function detectPastes(signal: TextChangeSignal, clipboardText: string | undefined): PasteSignal[] {
+    const candidate = snapshotPasteCandidate(signal);
+    const paste = candidate === null ? null : qualifyPasteCandidate(candidate, clipboardText);
+    return paste ? [paste] : [];
+}
 
 function signal(
     changes: Array<{ text: string; rangeLength?: number; singleLine?: boolean }>,

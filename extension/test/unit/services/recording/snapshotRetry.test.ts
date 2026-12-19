@@ -100,6 +100,14 @@ function makeRecorder(): { recorder: SessionRecorder; fs: FakeFs } {
 }
 
 /**
+ * The `fileSnapshot` events of one URI. `startSession` also snapshots every file document
+ * open in the test VS Code, and other suites can leave such documents open.
+ */
+function snapshotsOf(events: RecordedEvent[], uri: string): Array<{ uri: string }> {
+    return events.filter(e => e.type === 'fileSnapshot' && (e as { uri?: string }).uri === uri) as Array<{ uri: string }>;
+}
+
+/**
  * Directly call SnapshotManager.snapshotContent via (recorder as any) to
  * simulate an editor switch that triggers a snapshot. This is the cleanest
  * way to test the retry logic without spinning up VS Code's real text
@@ -166,7 +174,7 @@ suite('SessionRecorder — Block G: Snapshot Retry', () => {
         await triggerSnapshot(recorder, uri, 'class Main {}', gen);
 
         const events = collectWrittenEvents(fs);
-        const snapshots = events.filter(e => e.type === 'fileSnapshot') as Array<{ uri: string }>;
+        const snapshots = snapshotsOf(events, uri);
         assert.strictEqual(snapshots.length, 0, 'no fileSnapshot should be emitted on first failure');
 
         // URI must NOT be in _snapshotedUris so a retry can happen
@@ -188,7 +196,7 @@ suite('SessionRecorder — Block G: Snapshot Retry', () => {
         await triggerSnapshot(recorder, uri, 'class Main {}', gen);
 
         const eventsAfterFailure = collectWrittenEvents(fs);
-        const snapshotsAfterFailure = eventsAfterFailure.filter(e => e.type === 'fileSnapshot');
+        const snapshotsAfterFailure = snapshotsOf(eventsAfterFailure, uri);
         assert.strictEqual(snapshotsAfterFailure.length, 0, 'no snapshot after first failure');
 
         // The URI is still not in _snapshotedUris, so the next editor switch retries.
@@ -209,7 +217,7 @@ suite('SessionRecorder — Block G: Snapshot Retry', () => {
         await recorder.endSession();
 
         const eventsAfterRetry = collectWrittenEvents(fs);
-        const snapshots = eventsAfterRetry.filter(e => e.type === 'fileSnapshot') as Array<{ uri: string }>;
+        const snapshots = snapshotsOf(eventsAfterRetry, uri);
         assert.strictEqual(snapshots.length, 1, 'exactly one fileSnapshot after successful retry');
         assert.strictEqual(snapshots[0].uri, uri);
     });
@@ -237,7 +245,7 @@ suite('SessionRecorder — Block G: Snapshot Retry', () => {
 
         const events = collectWrittenEvents(fs);
 
-        const snapshots = events.filter(e => e.type === 'fileSnapshot');
+        const snapshots = snapshotsOf(events, uri);
         assert.strictEqual(snapshots.length, 0, 'no fileSnapshot should be emitted after 3 failures');
 
         const errors = events.filter(e => e.type === 'fileSnapshotError') as Array<{ uri: string; reason: string }>;
