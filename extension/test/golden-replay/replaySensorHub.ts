@@ -24,7 +24,7 @@
 import * as vscode from 'vscode';
 
 import type { RecordedEvent } from '@extension/services/recording/types';
-import { detectPastes } from '@extension/services/sensing/collectors/paste';
+import { qualifyPasteCandidate, snapshotPasteCandidate } from '@extension/services/sensing/collectors/paste';
 import type { SensorHub } from '@extension/services/sensing/sensorHub';
 import type {
     ActiveEditorSignal, BreakpointsSignal, BuildResultSignal, DebugSessionSignal,
@@ -315,9 +315,9 @@ export class ReplaySensorHub implements SensorHub {
             // Replayed sessions have no clipboard: `undefined` = read-failed, so the
             // detector takes its deterministic multi-line heuristic fallback. Stays
             // fully synchronous - pumpUpTo/advanceTo ordering must not change.
-            for (const paste of detectPastes(signal, undefined)) {
-                this._pasteDetected.fire(paste);
-            }
+            const candidate = snapshotPasteCandidate(signal);
+            const paste = candidate === null ? null : qualifyPasteCandidate(candidate, undefined);
+            if (paste) { this._pasteDetected.fire(paste); }
         }
     }
 

@@ -13,45 +13,6 @@
 import type { BoundaryType } from '@extension/services/struggle/config';
 import { BOUNDARY_PRIORITY, SPEC } from '@extension/services/struggle/config';
 
-/** Score ticks t = 10, 20, ... <= duration (first tick at 10 s). Test/audit helper. */
-export function ticksFor(durationS: number): number[] {
-    const out: number[] = [];
-    const n = Math.floor(durationS / SPEC.TICK_S);
-    for (let k = 1; k <= n; k++) { out.push(k * SPEC.TICK_S); }
-    return out;
-}
-
-/**
- * State entry times after warmup including the synthetic warmup-end entry
- *. Pure helper for audit and the
- * T8 test ports; the alerting path uses only the interval-semantics flag.
- */
-export function stateEntryTimes(
-    ticks: readonly number[],
-    state: readonly boolean[],
-    warmupS: number,
-): { entries: number[]; synthetic: boolean[] } {
-    const entries: number[] = [];
-    const synthetic: boolean[] = [];
-    const firstFree = ticks.findIndex(t => t > warmupS);
-    if (firstFree === -1) {
-        return { entries, synthetic };
-    }
-    for (let i = 0; i < ticks.length; i++) {
-        if (ticks[i] <= warmupS || !state[i]) {
-            continue;
-        }
-        if (i === 0 || !state[i - 1]) {
-            entries.push(ticks[i]);
-            synthetic.push(false);
-        } else if (i === firstFree) {       // state[i-1] active at the last warmup tick
-            entries.push(ticks[i]);
-            synthetic.push(true);
-        }
-    }
-    return { entries, synthetic };
-}
-
 type EventBoundary = Exclude<BoundaryType, 'STATE'>;
 
 export class BoundaryTracker {

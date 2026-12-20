@@ -1,11 +1,10 @@
 import * as assert from 'assert';
 
+import { parseArtemisFeedback, parseArtemisResult } from '@extension/domain/core';
 import {
     aiChoiceOf,
     ApiError,
-    parseArtemisFeedback,
     parseArtemisParticipation,
-    parseArtemisResult,
     parseArtemisUser,
     parseBuildLogEntry,
     parseIrisHealthStatus,
