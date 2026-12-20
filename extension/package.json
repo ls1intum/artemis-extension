@@ -453,7 +453,7 @@
     "shiki": "3.23.0",
     "streamdown": "2.8.0",
     "use-stick-to-bottom": "1.1.6",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "zustand": "5.0.14"
   },
   "overrides": {
