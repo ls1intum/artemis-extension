@@ -246,7 +246,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
             this._courseCatalog, this._workspaceTracker, sessionIdentity, exerciseRegistry, getConversation,
         );
         this._solutionOffers = new SolutionOfferCoordinator(
-            this._artemisApiService, getConversation, post, (choice) => this._sendController.chooseSolution(choice));
+            this._artemisApiService, getConversation, (choice) => this._sendController.chooseSolution(choice));
         this._websocketMessageHandler = new IrisWebSocketMessageHandler(
             this._websocketService, () => this._irisSessionManager, post, this._runs, getConversation,
         );
@@ -431,7 +431,6 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
         const sessionId = this._conversation?.state.snapshot().currentSessionId;
         if (sessionId === this._lastAnnouncedSessionId) { return; }
         this._lastAnnouncedSessionId = sessionId;
-        void this._solutionOffers.publishEnabled();
         this._availability.clearBanners();
         this._sendController.resetRunsAndRecovery();
         // The banners above were taken down for the conversation the student
@@ -453,7 +452,6 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
 
     private async _sendInitData(): Promise<void> {
         this._viewStatePresenter.postSnapshot();
-        void this._solutionOffers.publishEnabled();
         // A re-created webview starts with an empty live-episode set; replay the last
         // snapshot BEFORE messages hydrate so the live episode never renders folded.
         // Synchronous on purpose: it must not introduce an await between the state

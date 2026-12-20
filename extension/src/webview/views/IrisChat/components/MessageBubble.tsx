@@ -51,10 +51,7 @@ interface MessageBubbleProps {
      * collapses a DISMISSED row (the episode-level fold is the only collapse).
      */
     grouped?: boolean;
-    /**
-     * Invoked when the student clicks a button of this answer's solution offer. Absent while
-     * Artemis shows no offers, in which case the offer renders nothing, as in the web client.
-     */
+    /** Invoked when the student clicks a button of this answer's solution offer; without it the offer renders nothing. */
     onSolutionChoice?: (messageId: number, choice: SolutionChoiceValue) => void;
     /** The offer's buttons are inert (Iris is answering, or it is not the latest offer). */
     solutionChoiceDisabled?: boolean;

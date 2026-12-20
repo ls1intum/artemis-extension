@@ -1,5 +1,5 @@
-import type { ExtensionToWebviewMessage, SolutionChoice, WebCmd, WebviewToExtensionMessage } from '@shared/messageContracts';
-import { ExtensionMsg, getPayload, WebviewCmd } from '@shared/messageContracts';
+import type { SolutionChoice, WebCmd, WebviewToExtensionMessage } from '@shared/messageContracts';
+import { getPayload, WebviewCmd } from '@shared/messageContracts';
 
 import type { ArtemisApiService } from '@extension/api';
 import type { IrisConversationService } from '@extension/services/iris/conversation/conversationService';
@@ -8,16 +8,15 @@ import { LogCategory, logger } from '@extension/services/loggingService';
 import { openSolutionOfferId } from './solutionOffer';
 
 /**
- * The parts of Artemis' solution offers that are not a click (clicks go through
- * `ChatSendController.chooseSolution`, which owns the run they start): whether
- * offers are shown at all, and closing an open offer when the student leaves its
- * conversation. Both mirror the Artemis web client.
+ * Routes clicks on solution offers to `ChatSendController.chooseSolution`, which
+ * owns the run they start, and closes an open offer when the student leaves its
+ * conversation, as the Artemis web client does. Whether a student gets offers at
+ * all is decided by Artemis alone: the chat shows the buttons of any offer it sends.
  */
 export class SolutionOfferCoordinator {
     constructor(
         private readonly _api: ArtemisApiService | undefined,
         private readonly _getConversation: () => IrisConversationService | undefined,
-        private readonly _postMessage: (message: ExtensionToWebviewMessage) => void,
         /** `ChatSendController.chooseSolution`, which owns the run a choice starts. */
         private readonly _choose: (choice: { sessionId?: number; messageId?: number; choice?: SolutionChoice }) => Promise<void>,
     ) { }
@@ -46,24 +45,6 @@ export class SolutionOfferCoordinator {
             default:
                 return false;
         }
-    }
-
-    /**
-     * Tells the webview whether Artemis shows offers: the web client does only while the toggles
-     * `IrisSolutionChoice` and `IrisSolutionOfferGroup` are both on. A failed read hides them,
-     * since Artemis refuses choices while the toggles are off.
-     */
-    public async publishEnabled(): Promise<void> {
-        let enabled = false;
-        if (this._api) {
-            try {
-                const features = (await this._api.getProfileInfo()).features ?? [];
-                enabled = features.includes('IrisSolutionChoice') && features.includes('IrisSolutionOfferGroup');
-            } catch (error: unknown) {
-                logger.warn('Could not read the solution offer toggles', LogCategory.IRIS_CHAT, error);
-            }
-        }
-        this._postMessage({ type: ExtensionMsg.SetSolutionChoiceEnabled, enabled });
     }
 
     /**

@@ -493,7 +493,7 @@ export function IrisChatView({ vscodeApi }: IrisChatViewProps) {
                         onDismiss={handleDismissProactive}
                         onResolve={handleResolveProactive}
                         onOfferAnswer={handleOfferAnswer}
-                        onSolutionChoice={store.solutionChoiceEnabled ? handleSolutionChoice : undefined}
+                        onSolutionChoice={handleSolutionChoice}
                         // As in the web client: no choice while Iris answers, while a topic
                         // change is staged, or while the chat cannot reach Iris.
                         solutionChoiceBlocked={

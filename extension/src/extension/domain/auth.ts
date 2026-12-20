@@ -3,8 +3,6 @@ export const PROFILE_IRIS = 'iris';
 export interface ProfileInfo {
     readonly activeProfiles: string[];
     readonly activeModuleFeatures: string[];
-    /** The feature toggles Artemis has enabled; empty on a server that reports none. */
-    readonly features?: string[];
     /** Artemis' own `build.version`, e.g. "9.9.2". Absent on a server that does not report one. */
     readonly serverVersion?: string;
     readonly buildName?: string;
@@ -29,7 +27,6 @@ export function parseProfileInfo(data: unknown): ProfileInfo {
     return {
         activeProfiles: Array.isArray(d.activeProfiles) ? d.activeProfiles.map(String) : [],
         activeModuleFeatures: Array.isArray(d.activeModuleFeatures) ? d.activeModuleFeatures.map(String) : [],
-        features: Array.isArray(d.features) ? d.features.map(String) : [],
         serverVersion: readBuildVersion(d.build),
         buildName: readBuildName(d.build),
         buildArtifact: readBuildArtifact(d.build),

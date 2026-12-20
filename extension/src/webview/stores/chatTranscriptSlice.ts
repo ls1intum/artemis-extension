@@ -103,13 +103,6 @@ export interface ChatTranscriptSlice {
     /** Patch the proactive outcome on the message with this Artemis id (optimistic collapse). */
     setProactiveOutcome: (messageId: number, outcome: NonNullable<ChatMessage['proactiveOutcome']>) => void;
     /**
-     * Whether Artemis shows solution offers (its two toggles are on). Host-owned and not tied to
-     * a conversation; `false` until the host has read the toggles, so no button flashes up for a
-     * control-group student.
-     */
-    solutionChoiceEnabled: boolean;
-    setSolutionChoiceEnabled: (enabled: boolean) => void;
-    /**
      * Optimistically answers the solution offer on the message with this Artemis id, so its
      * buttons settle on the click. Artemis' re-sent offer replaces it; a refusal reverts it.
      */
@@ -340,11 +333,6 @@ export const createChatTranscriptSlice: StateCreator<
                     // upsertMessage keeps the optimistic-vs-chat-ws pair a single row (by id).
                     return { messages: upsertMessage(state.messages, message), liveEpisodeIds: nextLiveEpisodeIds };
                 }, false, 'addMessage');
-            },
-
-            solutionChoiceEnabled: false,
-            setSolutionChoiceEnabled: (enabled) => {
-                set({ solutionChoiceEnabled: enabled }, false, 'setSolutionChoiceEnabled');
             },
 
             chooseSolutionLocally: (messageId, choice) => {

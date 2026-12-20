@@ -119,10 +119,9 @@ describe('ChatSendController.chooseSolution', () => {
 });
 
 describe('SolutionOfferCoordinator', () => {
-    function coordinator(api: ReturnType<typeof setup>, features: string[] = []) {
-        Object.assign(api.artemisApi, { getProfileInfo: vi.fn().mockResolvedValue({ features }) });
+    function coordinator(api: ReturnType<typeof setup>) {
         const choose = vi.fn().mockResolvedValue(undefined);
-        return { coord: new SolutionOfferCoordinator(api.artemisApi, () => api.conversation, (m) => api.posted.push(m), choose), choose };
+        return { coord: new SolutionOfferCoordinator(api.artemisApi, () => api.conversation, choose), choose };
     }
 
     it('closes the open offer when the student opens another conversation', () => {
@@ -150,14 +149,5 @@ describe('SolutionOfferCoordinator', () => {
         const payload = { sessionId: SESSION, messageId: OFFER_ID, choice: 'TRY_MYSELF' as const };
         expect(coord.handleCommand({ type: 'command', command: 'solutionChoice', payload })).toBe(true);
         expect(choose).toHaveBeenCalledWith(payload);
-    });
-
-    it('enables offers only while both toggles are on', async () => {
-        const on = setup();
-        await coordinator(on, ['IrisSolutionChoice', 'IrisSolutionOfferGroup']).coord.publishEnabled();
-        expect(on.posted).toContainEqual({ type: 'setSolutionChoiceEnabled', enabled: true });
-        const off = setup();
-        await coordinator(off, ['IrisSolutionChoice']).coord.publishEnabled();
-        expect(off.posted).toContainEqual({ type: 'setSolutionChoiceEnabled', enabled: false });
     });
 });

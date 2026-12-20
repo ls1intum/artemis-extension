@@ -29,7 +29,7 @@ describe('MessageBubble solution offer', () => {
         expect(onSolutionChoice).toHaveBeenCalledWith(10, 'SHOW_SOLUTION');
     });
 
-    it('renders nothing while Artemis shows no offers (no handler)', () => {
+    it('renders nothing without a click handler', () => {
         render(<MessageBubble message={offer()} />);
         expect(screen.queryByTestId('iris-solution-choice')).toBeNull();
     });

@@ -124,7 +124,6 @@ export const ExtensionMsg = {
     MergeSessionMessages: 'mergeSessionMessages',
     ConfirmSentMessage: 'confirmSentMessage',
     ShowChatNotice: 'showChatNotice',
-    SetSolutionChoiceEnabled: 'setSolutionChoiceEnabled',
     SolutionChoiceFailed: 'solutionChoiceFailed',
 
     // Exercise/Repo responses
@@ -571,12 +570,6 @@ interface ExtensionMsgPayloads {
      * `openSessionError`, so this line is the only place they can answer.
      */
     showChatNotice: { text: string; tone?: 'info' | 'error' };
-    /**
-     * Whether Artemis shows solution offers: its feature toggles `IrisSolutionChoice` and
-     * `IrisSolutionOfferGroup` are both on. Without it the chat renders no offer buttons,
-     * matching the web client, whose control group sees none.
-     */
-    setSolutionChoiceEnabled: { enabled: boolean };
     /**
      * A click on a solution offer that Artemis did not accept. The webview drops its optimistic
      * choice for that message; the error itself travels as a chat notice.
