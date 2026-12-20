@@ -4,6 +4,12 @@ All notable changes to the Artemis VS Code extension will be documented in this 
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-20
+
+### Security
+
+- **The WebSocket library is updated.** A server could make the extension use more and more memory by sending many ping messages. Only the Artemis server you are connected to could do this. Development tools are updated as well; they are not part of the installed extension.
+
 ## [1.3.0] - 2026-12-17
 
 ### Added
