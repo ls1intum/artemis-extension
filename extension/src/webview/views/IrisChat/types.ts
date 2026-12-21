@@ -1,3 +1,4 @@
+import type { IrisCitationMeta } from '@shared/irisCitations';
 import type { ExtMsg } from '@shared/messageContracts';
 import type { ExerciseRef } from '@shared/types';
 import type { IrisActivityDTO } from '@shared/types/apiResponses';
@@ -77,6 +78,8 @@ export interface ChatMessage {
         | 'unknown';
     /** Tool activity persisted with the message; renders as the trail. */
     activities?: IrisActivityDTO[];
+    /** Unit and lecture titles for the lecture units the content cites; shown in the citation details. */
+    citations?: IrisCitationMeta[];
     /** `false` marks an intermediate message: no feedback controls, run continues. */
     final?: boolean;
 }

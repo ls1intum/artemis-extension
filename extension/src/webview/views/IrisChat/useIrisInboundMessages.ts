@@ -37,6 +37,7 @@ export function toChatMessage(m: WireRow): ChatMessage {
         ...(m.offer !== undefined ? { offer: m.offer } : {}),
         activities: m.activities,
         final: m.final,
+        ...(m.citations !== undefined ? { citations: m.citations } : {}),
         status: 'sent',
     };
 }

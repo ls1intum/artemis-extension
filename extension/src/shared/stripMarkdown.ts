@@ -1,3 +1,5 @@
+import { stripCitations } from './irisCitations';
+
 /** Private-use sentinel wrapping a protected inline-code index; cannot occur in hint text. */
 const CODE_SENTINEL = '\uE000';
 
@@ -16,10 +18,11 @@ const CODE_SENTINEL = '\uE000';
  * backslash-escaped delimiter (`\*x\*`) all survive. It does not collapse whitespace or strip a
  * leading structural marker (heading / blockquote / list); callers that need those own them. The
  * Iris chat keeps and renders the full markdown message; only the plain previews strip.
+ * Iris citation markers (`[cite:...]`) are removed outright: a preview has no chip to show.
  */
 export function stripMarkdown(text: string): string {
     // Drop any literal sentinel already in the input so our index markers cannot collide with it.
-    let out = text.replace(/\uE000/g, '');
+    let out = stripCitations(text).replace(/\uE000/g, '');
 
     // Fenced code blocks: drop entirely.
     out = out.replace(/```[\s\S]*?```/g, ' ');

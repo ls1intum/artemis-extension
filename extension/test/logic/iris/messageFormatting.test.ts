@@ -138,3 +138,19 @@ describe('transcriptMessage', () => {
         expect(transcriptMessage(detail(messages), 'merge')).toMatchObject({ messages: expected });
     });
 });
+
+describe('toWireMessages: citation unit titles', () => {
+    it('gives each row the titles of the units it cites, and none to the rest', () => {
+        const meta = [
+            { entityId: 5, lectureTitle: 'Basics', lectureUnitTitle: 'Loops' },
+            { entityId: 6, lectureTitle: 'Basics', lectureUnitTitle: 'Arrays' },
+        ];
+        const rows = toWireMessages([
+            assistant({ id: 1, content: [{ type: 'text', textContent: 'see [cite:L:6:2:::Arrays:Indexing]' }] }),
+            assistant({ id: 2, content: [{ type: 'text', textContent: 'no sources here' }] }),
+        ], meta);
+
+        expect(rows[0].citations).toEqual([meta[1]]);
+        expect(rows[1]).not.toHaveProperty('citations');
+    });
+});
