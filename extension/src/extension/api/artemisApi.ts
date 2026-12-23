@@ -1,3 +1,4 @@
+import { parseCitationMeta } from '@shared/irisCitations';
 import type { SolutionChoice } from '@shared/messageContracts';
 
 import {
@@ -768,6 +769,7 @@ export class ArtemisApiService {
             throw new MalformedResponseError(`Iris chat session ${session.id} has no mode/entityId`, 200);
         }
         const parsed = Date.parse(String(session.lastActivityDate ?? session.creationDate ?? ''));
+        const citationInfo = parseCitationMeta(session.citationInfo);
         return {
             sessionId: session.id,
             courseId,
@@ -776,6 +778,7 @@ export class ArtemisApiService {
             lastActivity: Number.isNaN(parsed) ? 0 : parsed,
             // @JsonInclude(NON_EMPTY): `messages` is absent, not [], on an empty session.
             messages: Array.isArray(session.messages) ? session.messages : [],
+            ...(citationInfo.length > 0 ? { citationInfo } : {}),
         };
     }
 

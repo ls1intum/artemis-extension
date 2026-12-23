@@ -1,3 +1,5 @@
+import type { IrisCitationMeta } from '@shared/irisCitations';
+
 import type { IrisChatMessage, IrisChatMode } from './apiResponses';
 
 /**
@@ -40,6 +42,12 @@ export interface SessionDetail {
     lastActivity: number;
     /** Every persisted sender, including CTXSWAP. Never filtered here. */
     messages: IrisChatMessage[];
+    /**
+     * Lecture unit titles for the units the conversation's citations name, as
+     * the server resolved them (`citationInfo`), plus whatever later websocket
+     * frames added. Absent when nothing is cited.
+     */
+    citationInfo?: IrisCitationMeta[];
 }
 
 export type ContextSwapTransition = 'added' | 'removed' | 'changed';
