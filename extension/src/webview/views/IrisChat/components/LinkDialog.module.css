@@ -1,0 +1,38 @@
+.dialog {
+    box-sizing: border-box;
+    width: min(420px, calc(100vw - 32px));
+    padding: 16px;
+    border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+    border-radius: 6px;
+    background: var(--vscode-editorWidget-background);
+    color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+}
+
+.dialog::backdrop {
+    background: rgb(0 0 0 / 40%);
+}
+
+.title {
+    margin: 0 0 8px;
+    font-weight: 600;
+}
+
+.url {
+    margin: 0 0 16px;
+    max-height: 120px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    font-family: var(--vscode-editor-font-family);
+    user-select: text;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.open {
+    text-decoration: none;
+}
