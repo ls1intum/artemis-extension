@@ -22,45 +22,35 @@ export class SolutionOfferCoordinator {
     ) { }
 
     /**
-     * Seen before the provider routes a command: a click is consumed here; opening another or a
-     * new conversation only closes the open offer and is still routed as usual.
+     * Seen before the provider routes a command, and consumes the click on a choice.
      *
      * @returns whether the command was consumed
      */
     public handleCommand(message: Extract<WebviewToExtensionMessage, { type: 'command' }>): boolean {
-        switch (message.command) {
-            case WebviewCmd.SolutionChoice:
-                void this._choose(getPayload<WebCmd<'solutionChoice'>>(message)).catch((error: unknown) => {
-                    logger.error('Error handling solution choice', LogCategory.IRIS_CHAT, error);
-                });
-                return true;
-            case WebviewCmd.OpenConversation: {
-                const { sessionId } = getPayload<WebCmd<'openConversation'>>(message);
-                if (typeof sessionId === 'number') { this.closeOpenOffer(sessionId); }
-                return false;
-            }
-            case WebviewCmd.NewConversation:
-                this.closeOpenOffer();
-                return false;
-            default:
-                return false;
-        }
+        if (message.command !== WebviewCmd.SolutionChoice) { return false; }
+        void this._choose(getPayload<WebCmd<'solutionChoice'>>(message)).catch((error: unknown) => {
+            logger.error('Error handling solution choice', LogCategory.IRIS_CHAT, error);
+        });
+        return true;
     }
 
     /**
-     * Leaving a conversation closes its unanswered offer, as in the web client. A topic change
-     * needs nothing here; Artemis closes the offer itself on the context swap.
-     *
-     * @param nextSessionId the conversation being opened, if known; reopening the open one is not leaving it
+     * Runs a navigation to another conversation and closes the unanswered offer of the one it
+     * left, as in the web client. Artemis records the close as the student's response, so a
+     * navigation that was refused or failed must not close anything: the student still sees the
+     * buttons. A topic change needs nothing here; Artemis closes the offer itself on the context swap.
      */
-    public closeOpenOffer(nextSessionId?: number): void {
-        const snapshot = this._getConversation()?.state.snapshot();
-        const sessionId = snapshot?.currentSessionId;
-        if (!this._api || sessionId === undefined || sessionId === nextSessionId) { return; }
-        const offerId = openSolutionOfferId(snapshot?.detail?.messages);
-        if (offerId === undefined) { return; }
-        void this._api.closeSolutionOffer(sessionId, offerId).catch((error: unknown) => {
+    public async closeOfferWhenLeft(navigate: () => Promise<void>): Promise<void> {
+        const before = this._getConversation()?.state.snapshot();
+        const sessionId = before?.currentSessionId;
+        const offerId = openSolutionOfferId(before?.detail?.messages);
+        await navigate();
+        if (!this._api || sessionId === undefined || offerId === undefined) { return; }
+        if (this._getConversation()?.state.snapshot().currentSessionId === sessionId) { return; }
+        try {
+            await this._api.closeSolutionOffer(sessionId, offerId);
+        } catch (error: unknown) {
             logger.warn('Could not close the solution offer', LogCategory.IRIS_CHAT, error);
-        });
+        }
     }
 }

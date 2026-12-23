@@ -124,23 +124,34 @@ describe('SolutionOfferCoordinator', () => {
         return { coord: new SolutionOfferCoordinator(api.artemisApi, () => api.conversation, choose), choose };
     }
 
-    it('closes the open offer when the student opens another conversation', () => {
+    /** A navigation that lands in `sessionId`, as the conversation service installs it. */
+    const landIn = (api: ReturnType<typeof setup>, sessionId: number) => () => {
+        const { state } = api.conversation;
+        state.installAcquired({ sessionId, courseId: 42, context: { mode: 'COURSE_CHAT', entityId: 42 }, lastActivity: 2000, messages: [] }, state.beginLoad());
+        return Promise.resolve();
+    };
+
+    it('closes the open offer once the student is in another conversation', async () => {
         const api = setup();
-        const { coord } = coordinator(api);
-        expect(coord.handleCommand({ type: 'command', command: 'openConversation', payload: { courseId: 42, sessionId: 2 } })).toBe(false);
-        expect(api.artemisApi.closeSolutionOffer).toHaveBeenCalledWith(SESSION, OFFER_ID);
+        let closedBeforeLanding = true;
+        await coordinator(api).coord.closeOfferWhenLeft(() => {
+            closedBeforeLanding = vi.mocked(api.artemisApi.closeSolutionOffer).mock.calls.length > 0;
+            return landIn(api, 2)();
+        });
+        expect(closedBeforeLanding).toBe(false);
+        expect(api.artemisApi.closeSolutionOffer).toHaveBeenCalledExactlyOnceWith(SESSION, OFFER_ID);
     });
 
-    it('does not close it when the open conversation is reopened', () => {
+    it('keeps the offer open when the navigation is refused or fails', async () => {
         const api = setup();
-        coordinator(api).coord.handleCommand({ type: 'command', command: 'openConversation', payload: { courseId: 42, sessionId: SESSION } });
+        await coordinator(api).coord.closeOfferWhenLeft(() => Promise.resolve());
         expect(api.artemisApi.closeSolutionOffer).not.toHaveBeenCalled();
     });
 
-    it('closes it for a new conversation', () => {
+    it('keeps the offer open when the open conversation is reopened', async () => {
         const api = setup();
-        coordinator(api).coord.handleCommand({ type: 'command', command: 'newConversation' });
-        expect(api.artemisApi.closeSolutionOffer).toHaveBeenCalledWith(SESSION, OFFER_ID);
+        await coordinator(api).coord.closeOfferWhenLeft(landIn(api, SESSION));
+        expect(api.artemisApi.closeSolutionOffer).not.toHaveBeenCalled();
     });
 
     it('forwards a click to the send controller', () => {

@@ -669,10 +669,7 @@ export class ArtemisApiService {
 
     /** Close an unanswered solution offer because the student left its session. */
     async closeSolutionOffer(sessionId: number, messageId: number): Promise<void> {
-        await this.makeRequest(
-            `/api/iris/sessions/${sessionId}/messages/${messageId}/close-solution-offer`,
-            { method: 'POST', body: JSON.stringify({}) },
-        );
+        await this.makeRequest(`/api/iris/sessions/${sessionId}/messages/${messageId}/close-solution-offer`, { method: 'POST' });
     }
 
     // Record how the student reacted to a proactive Iris message.

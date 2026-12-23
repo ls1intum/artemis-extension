@@ -633,7 +633,8 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
                 case WebviewCmd.OpenConversation: {
                     const { courseId, sessionId } = getPayload<WebCmd<'openConversation'>>(message);
                     if (typeof courseId === 'number' && typeof sessionId === 'number') {
-                        void this._navigation.openConversation({ courseId, sessionId });
+                        void this._solutionOffers.closeOfferWhenLeft(
+                            () => this._navigation.openConversation({ courseId, sessionId }));
                     }
                     break;
                 }
@@ -645,7 +646,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
                     break;
                 }
                 case WebviewCmd.NewConversation:
-                    void this._navigation.newConversation();
+                    void this._solutionOffers.closeOfferWhenLeft(() => this._navigation.newConversation());
                     break;
                 case WebviewCmd.RefreshCourses:
                     // Forced: opening the picker is the gesture that means
