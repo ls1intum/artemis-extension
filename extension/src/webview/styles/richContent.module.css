@@ -33,8 +33,10 @@
    Two separate problems, so two separate levers. Legibility is the text colour, below. Shape is the
    border: chip #242526 against the proactive card #1D242A is 1.02:1, so the chip is not visible as
    a surface at all, and moving the background does not fix that (even a much darker chip only
-   reaches 1.16:1). */
-.richContent code {
+   reaches 1.16:1).
+
+   Highlighted blocks (`pre.shiki`) bring their own surface and token colours, so they are left out. */
+.richContent :not(:global(.shiki)) > code {
     background: var(--vscode-textCodeBlock-background);
     color: inherit;
     border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
@@ -61,23 +63,66 @@
    holds in any theme rather than only in this one. VS Code stamps the theme kind on the webview
    body. `currentColor` in a `color` declaration resolves to the inherited value, so this reads the
    surrounding text colour whatever the theme set it to. */
-:global(body.vscode-dark) .richContent code,
-:global(body.vscode-high-contrast) .richContent code {
+:global(body.vscode-dark) .richContent :not(:global(.shiki)) > code,
+:global(body.vscode-high-contrast) .richContent :not(:global(.shiki)) > code {
     color: color-mix(in srgb, currentColor 76%, #FFFFFF 24%);
 }
 
-:global(body.vscode-light) .richContent code,
-:global(body.vscode-high-contrast-light) .richContent code {
+:global(body.vscode-light) .richContent :not(:global(.shiki)) > code,
+:global(body.vscode-high-contrast-light) .richContent :not(:global(.shiki)) > code {
     color: color-mix(in srgb, currentColor 76%, #000000 24%);
 }
 
-.richContent a {
+.richContent a,
+.richContent :global([data-streamdown='link']) {
     color: var(--vscode-textLink-foreground);
     text-decoration: none;
 }
 
-.richContent a:hover {
+/* Streamdown renders a link as a button that opens LinkDialog. */
+.richContent button:global([data-streamdown='link']) {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.richContent a:hover,
+.richContent :global([data-streamdown='link']):hover {
     text-decoration: underline;
+}
+
+/* Streamdown renders bold text as a span with a Tailwind class, which the webview does not load. */
+.richContent :global([data-streamdown='strong']) {
+    font-weight: 600;
+}
+
+.richContent :global([data-streamdown='table-wrapper']) {
+    margin: 12px 0;
+}
+
+/* The box around the table, so that a wide table scrolls inside the message. */
+.richContent :global([data-streamdown='table-wrapper']) > div {
+    overflow-x: auto;
+}
+
+.richContent table {
+    border-collapse: collapse;
+}
+
+.richContent th,
+.richContent td {
+    padding: 4px 10px;
+    border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+    text-align: left;
+}
+
+.richContent th {
+    background: var(--vscode-textCodeBlock-background);
+    font-weight: 600;
 }
 
 .richContent blockquote {

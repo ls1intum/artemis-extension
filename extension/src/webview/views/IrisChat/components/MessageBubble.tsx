@@ -14,7 +14,10 @@ import { prepareCitationContent, rehypeIrisCitations } from '@webview/views/Iris
 import type { ChatMessage } from '@webview/views/IrisChat/types';
 
 import { ActivityFeed } from './ActivityFeed';
+import { LinkDialog, type LinkDialogProps } from './LinkDialog';
 import styles from './MessageBubble.module.css';
+
+const LINK_SAFETY = { enabled: true, renderModal: (props: LinkDialogProps) => <LinkDialog {...props} /> };
 
 interface MessageBubbleProps {
     message: ChatMessage;
@@ -173,6 +176,8 @@ function MessageBubbleComponent({
                                         parseIncompleteMarkdown={isDraft}
                                         components={streamdownComponents}
                                         rehypePlugins={rehypePlugins}
+                                        linkSafety={LINK_SAFETY}
+                                        controls={false}
                                     >
                                         {markdown}
                                     </Streamdown>

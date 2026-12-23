@@ -30,7 +30,8 @@ export function useStreamdownConfig() {
             const match = /language-(\w+)/.exec(className || '');
             const language = match ? match[1] : undefined;
 
-            if (language || className?.includes('language-')) {
+            // Streamdown marks fenced code with `data-block`, also when the fence names no language.
+            if (language || 'data-block' in props) {
                 return (
                     <CodeBlock language={language}>
                         {String(children).replace(/\n$/, '')}

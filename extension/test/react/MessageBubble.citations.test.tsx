@@ -64,10 +64,10 @@ describe('MessageBubble citations', () => {
 
         fireEvent.click(chip);
         expect(screen.getByRole('dialog', { name: 'Source' })).toBeInTheDocument();
-        expect(document.querySelector('[data-streamdown="link-safety-modal"]')).toBeNull();
+        expect(screen.queryByRole('dialog', { name: 'Open external link?' })).toBeNull();
 
         fireEvent.click(container.querySelector('[data-streamdown="link"]')!);
-        expect(within(document.querySelector<HTMLElement>('[data-streamdown="link-safety-modal"]')!).getByText(/a\.example/).textContent).toBe('https://a.example/x');
+        expect(within(screen.getByRole('dialog', { name: 'Open external link?' })).getByRole('link')).toHaveAttribute('href', 'https://a.example/x');
     });
 
     it.each([slide, `**${slide}**`])('drops a link whose whole text was a marker: %s', (text) => {
