@@ -21,6 +21,8 @@ export const CITATION_TAG = 'iris-citation';
 const SENTINEL = '';
 const SENTINEL_ANY = //g;
 const PLACEHOLDER = /(\d+)/g;
+/** The placeholder as the markdown parser writes it into a link address. */
+const PLACEHOLDER_IN_URL = new RegExp(`${encodeURIComponent(SENTINEL)}\\d+${encodeURIComponent(SENTINEL)}`, 'g');
 
 /**
  * Replaces each citation group with a placeholder and returns the groups by
@@ -80,6 +82,27 @@ export function rehypeIrisCitations(groups: CitationGroup[]) {
         return out;
     };
 
+    /**
+     * Moves the chips of a link behind it. The link renders as a button, and a chip inside
+     * would open the link together with its popover. A link left without text is dropped.
+     * A marker directly after a bare URL is parsed as part of its address, so it is cut out there.
+     */
+    const liftChips = (link: HastNode): HastNode[] => {
+        const chips: HastNode[] = [];
+        const detach = (node: HastNode): void => {
+            node.children = node.children?.filter((child) => {
+                if (child.tagName === CITATION_TAG) { chips.push(child); return false; }
+                const wasEmpty = !child.children?.length;
+                detach(child);
+                return wasEmpty || !!child.children?.length;
+            });
+        };
+        detach(link);
+        const href = link.properties?.['href'];
+        if (typeof href === 'string') { link.properties = { ...link.properties, href: href.replace(PLACEHOLDER_IN_URL, '') }; }
+        return link.children?.length ? [link, ...chips] : chips;
+    };
+
     const walk = (node: HastNode, inCode: boolean): void => {
         if (!node.children) { return; }
         const code = inCode || node.tagName === 'code' || node.tagName === 'pre';
@@ -88,7 +111,7 @@ export function rehypeIrisCitations(groups: CitationGroup[]) {
                 return expand(child.value, code);
             }
             walk(child, code);
-            return [child];
+            return child.tagName === 'a' ? liftChips(child) : [child];
         });
     };
 

@@ -53,6 +53,29 @@ describe('MessageBubble citations', () => {
         expect(screen.queryByRole('button', { name: /Source:/ })).toBeNull();
     });
 
+    // Streamdown renders a link as a button, so a chip inside one would open the link as well.
+    it.each([
+        ['inside a link', `See [the docs ${slide}](https://a.example/x).`],
+        ['directly after a bare URL', `See https://a.example/x${slide} now.`],
+    ])('puts a chip %s next to the link and keeps the address intact', (_case, content) => {
+        const { container } = render(<MessageBubble message={answer(content)} />);
+        const chip = screen.getByRole('button', { name: 'Source: Recursion' });
+        expect(chip.parentElement?.closest('button')).toBeNull();
+
+        fireEvent.click(chip);
+        expect(screen.getByRole('dialog', { name: 'Source' })).toBeInTheDocument();
+        expect(document.querySelector('[data-streamdown="link-safety-modal"]')).toBeNull();
+
+        fireEvent.click(container.querySelector('[data-streamdown="link"]')!);
+        expect(within(document.querySelector<HTMLElement>('[data-streamdown="link-safety-modal"]')!).getByText(/a\.example/).textContent).toBe('https://a.example/x');
+    });
+
+    it.each([slide, `**${slide}**`])('drops a link whose whole text was a marker: %s', (text) => {
+        const { container } = render(<MessageBubble message={answer(`See [${text}](https://a.example/x).`)} />);
+        expect(screen.getByRole('button', { name: 'Source: Recursion' })).toBeInTheDocument();
+        expect(container.querySelector('[data-streamdown="link"]')).toBeNull();
+    });
+
     it('hides a marker that is still streaming in', () => {
         const { container } = render(<MessageBubble message={answer('Start with the base case [cite:L:42:1')} isDraft />);
         expect(container.textContent).not.toContain('[cite');
