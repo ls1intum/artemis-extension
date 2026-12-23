@@ -29,16 +29,16 @@
     gap: 6px;
     padding: 4px 8px;
     background: transparent;
-    border: 1px solid var(--vscode-button-border);
+    border: 1px solid var(--vscode-panel-border);
     border-radius: 4px;
-    color: var(--vscode-button-foreground);
+    color: var(--vscode-foreground);
     font-size: 12px;
     cursor: pointer;
     transition: all 0.15s ease;
 }
 
 .copyButton:hover {
-    background: var(--vscode-button-hoverBackground);
+    background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
 
 .copyButton:active {
@@ -64,4 +64,13 @@
 .code code {
     font-family: inherit;
     color: var(--vscode-editor-foreground);
+}
+
+.code span {
+    color: var(--shiki-dark);
+}
+
+:global(body.vscode-light) .code span,
+:global(body.vscode-high-contrast-light) .code span {
+    color: var(--shiki-light);
 }

@@ -3,7 +3,7 @@ import Menu from 'lucide-react/dist/esm/icons/menu';
 import Plus from 'lucide-react/dist/esm/icons/plus';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { VsCodeApi } from '@shared/messageContracts';
+import type { SolutionChoice, VsCodeApi } from '@shared/messageContracts';
 import { postCommand, WebviewCmd } from '@shared/messageContracts';
 
 import { selectCanChangeTopic, useChatStore } from '@webview/stores/useChatStore';
@@ -115,6 +115,18 @@ export function IrisChatView({ vscodeApi }: IrisChatViewProps) {
         },
         [vscodeApi],
     );
+
+    /**
+     * A click on a solution offer. Settles the buttons at once, like the web
+     * client's loading state, and leaves the rest to the host: Artemis re-sends
+     * the answered offer, and a refusal comes back as `solutionChoiceFailed`.
+     */
+    const handleSolutionChoice = useCallback((messageId: number, choice: SolutionChoice) => {
+        const { currentSessionId, chooseSolutionLocally } = useChatStore.getState();
+        if (currentSessionId === null) { return; }
+        chooseSolutionLocally(messageId, choice);
+        postCommand(vscodeApi, WebviewCmd.SolutionChoice, { sessionId: currentSessionId, messageId, choice });
+    }, [vscodeApi]);
 
     const handleOpenFile = (path: string) => {
         postCommand(vscodeApi, 'openFile', { filePath: path });
@@ -481,6 +493,12 @@ export function IrisChatView({ vscodeApi }: IrisChatViewProps) {
                         onDismiss={handleDismissProactive}
                         onResolve={handleResolveProactive}
                         onOfferAnswer={handleOfferAnswer}
+                        onSolutionChoice={handleSolutionChoice}
+                        // As in the web client: no choice while Iris answers, while a topic
+                        // change is staged, or while the chat cannot reach Iris.
+                        solutionChoiceBlocked={
+                            sendBlocked || !!store.pendingContext || isChatDisabled || isChatUnavailable
+                        }
                         onSendPrompt={handleSendMessage}
                         hasContext={hasConversation}
                         isChatDisabled={isChatDisabled}

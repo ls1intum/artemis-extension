@@ -21,6 +21,7 @@ import {
 import type { AskIrisOutcome } from '@extension/services/iris/chat/chatNavigationController';
 import type { IrisChatSendAttempt } from '@extension/services/iris/chat/chatSendController';
 import { ProactiveChatPresenter } from '@extension/services/iris/chat/proactiveChatPresenter';
+import { SolutionOfferCoordinator } from '@extension/services/iris/chat/solutionOfferCoordinator';
 import { IrisConversationService } from '@extension/services/iris/conversation/conversationService';
 import { transcriptMessage } from '@extension/services/iris/conversation/messageFormatting';
 import { IrisRunStateMachine } from '@extension/services/iris/irisRunStateMachine';
@@ -106,6 +107,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
     /** Last conversation announced to the webview, so a navigation can be told
      *  apart from a plain state emit (an overview refresh, a send settling). */
     private _lastAnnouncedSessionId: number | undefined;
+    private readonly _solutionOffers: SolutionOfferCoordinator;
 
     /**
      * Single owner of the Iris run state machine. Shared by the WS handler
@@ -243,6 +245,8 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
         this._chatDiagnosticsService = new ChatDiagnosticsService(
             this._courseCatalog, this._workspaceTracker, sessionIdentity, exerciseRegistry, getConversation,
         );
+        this._solutionOffers = new SolutionOfferCoordinator(
+            this._artemisApiService, getConversation, (choice) => this._sendController.chooseSolution(choice));
         this._websocketMessageHandler = new IrisWebSocketMessageHandler(
             this._websocketService, () => this._irisSessionManager, post, this._runs, getConversation,
         );
@@ -609,6 +613,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
 
     protected _handleCommand(message: Extract<WebviewToExtensionMessage, { type: 'command' }>): void {
         try {
+            if (this._solutionOffers.handleCommand(message)) { return; }
             switch (message.command) {
                 case WebviewCmd.SendMessage: {
                     const { text, localId, sessionId } = getPayload<WebCmd<'sendMessage'>>(message);
@@ -628,7 +633,8 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
                 case WebviewCmd.OpenConversation: {
                     const { courseId, sessionId } = getPayload<WebCmd<'openConversation'>>(message);
                     if (typeof courseId === 'number' && typeof sessionId === 'number') {
-                        void this._navigation.openConversation({ courseId, sessionId });
+                        void this._solutionOffers.closeOfferWhenLeft(
+                            () => this._navigation.openConversation({ courseId, sessionId }));
                     }
                     break;
                 }
@@ -640,7 +646,7 @@ export class ChatWebviewProvider extends BaseWebviewProvider implements vscode.W
                     break;
                 }
                 case WebviewCmd.NewConversation:
-                    void this._navigation.newConversation();
+                    void this._solutionOffers.closeOfferWhenLeft(() => this._navigation.newConversation());
                     break;
                 case WebviewCmd.RefreshCourses:
                     // Forced: opening the picker is the gesture that means

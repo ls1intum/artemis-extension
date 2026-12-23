@@ -124,6 +124,12 @@
     max-width: 100%;
 }
 
+.messageWrapper.assistant .bubble {
+    /* The column already fills the panel, so the bubble's padding has to count into that width.
+       Otherwise long lines and wide tables run through the gutter to the panel edge. */
+    box-sizing: border-box;
+}
+
 .errorFooter {
     display: flex;
     flex-wrap: wrap;

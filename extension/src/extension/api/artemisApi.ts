@@ -1,3 +1,6 @@
+import { parseCitationMeta } from '@shared/irisCitations';
+import type { SolutionChoice } from '@shared/messageContracts';
+
 import {
     authenticateWithPassword,
     exchangeCodeForToken,
@@ -657,6 +660,19 @@ export class ArtemisApiService {
         );
     }
 
+    /** Answer a solution offer; unless the choice is `SKIP_SUMMARY`, Artemis starts the Iris run that carries it out. */
+    async chooseSolution(sessionId: number, messageId: number, choice: SolutionChoice): Promise<void> {
+        await this.makeRequest(
+            `/api/iris/sessions/${sessionId}/messages/${messageId}/solution-choice`,
+            { method: 'POST', body: JSON.stringify({ choice }) },
+        );
+    }
+
+    /** Close an unanswered solution offer because the student left its session. */
+    async closeSolutionOffer(sessionId: number, messageId: number): Promise<void> {
+        await this.makeRequest(`/api/iris/sessions/${sessionId}/messages/${messageId}/close-solution-offer`, { method: 'POST' });
+    }
+
     // Record how the student reacted to a proactive Iris message.
     async setProactiveOutcome(sessionId: number, messageId: number, outcome: 'DISMISSED' | 'RECOVERED'): Promise<void> {
         await this.makeRequest(
@@ -753,6 +769,7 @@ export class ArtemisApiService {
             throw new MalformedResponseError(`Iris chat session ${session.id} has no mode/entityId`, 200);
         }
         const parsed = Date.parse(String(session.lastActivityDate ?? session.creationDate ?? ''));
+        const citationInfo = parseCitationMeta(session.citationInfo);
         return {
             sessionId: session.id,
             courseId,
@@ -761,6 +778,7 @@ export class ArtemisApiService {
             lastActivity: Number.isNaN(parsed) ? 0 : parsed,
             // @JsonInclude(NON_EMPTY): `messages` is absent, not [], on an empty session.
             messages: Array.isArray(session.messages) ? session.messages : [],
+            ...(citationInfo.length > 0 ? { citationInfo } : {}),
         };
     }
 

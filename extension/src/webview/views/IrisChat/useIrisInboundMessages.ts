@@ -35,8 +35,10 @@ export function toChatMessage(m: WireRow): ChatMessage {
         ...(m.proactiveOutcome !== undefined ? { proactiveOutcome: m.proactiveOutcome } : {}),
         ...(m.proactiveEpisodeId !== undefined ? { proactiveEpisodeId: m.proactiveEpisodeId } : {}),
         ...(m.offer !== undefined ? { offer: m.offer } : {}),
+        ...(m.solutionOffer !== undefined ? { solutionOffer: m.solutionOffer } : {}),
         activities: m.activities,
         final: m.final,
+        ...(m.citations !== undefined ? { citations: m.citations } : {}),
         status: 'sent',
     };
 }
@@ -77,7 +79,7 @@ export function useIrisInboundMessages({ onCourseRefreshAnswered }: InboundOptio
             resetTransientChatUi, applyRunUi, applyCommit, markMessageFailed,
             removeMessageById, foldEpisode, setLiveEpisode, resolveOffer, foldAllEpisodes,
             setOpenSessionError, mergeLoadedMessages, confirmSentMessage, showNotice,
-            setProactiveThinking,
+            setProactiveThinking, revertSolutionChoice,
         } = useChatStore.getState();
         const belongsHere = (m: { sessionId: number }): boolean =>
             m.sessionId === useChatStore.getState().currentSessionId;
@@ -233,6 +235,11 @@ export function useIrisInboundMessages({ onCourseRefreshAnswered }: InboundOptio
 
             case ExtensionMsg.CollapseProactiveEpisodes:
                 foldAllEpisodes();
+                break;
+
+            case ExtensionMsg.SolutionChoiceFailed:
+                if (!belongsHere(msg)) { break; }
+                revertSolutionChoice(msg.messageId);
                 break;
 
             case ExtensionMsg.ConfirmSentMessage: {

@@ -13,12 +13,13 @@ vi.mock('vscode', () => {
     return { EventEmitter };
 });
 
-import type { ExtensionToWebviewMessage } from '@shared/messageContracts';
+import type { ExtensionToWebviewMessage, ExtMsg } from '@shared/messageContracts';
 import type { SessionDetail } from '@shared/types/serverContext';
 
 import { IrisWebSocketMessageHandler } from '@extension/services/iris/chat/irisWebSocketMessageHandler';
 import type { IrisConversationService } from '@extension/services/iris/conversation/conversationService';
 import { ConversationState } from '@extension/services/iris/conversation/conversationState';
+import { transcriptMessage } from '@extension/services/iris/conversation/messageFormatting';
 import { IrisRunStateMachine } from '@extension/services/iris/irisRunStateMachine';
 import type { IrisWebSocketSessionClient } from '@extension/services/iris/transport/irisWebSocketSessionClient';
 
@@ -452,5 +453,44 @@ describe('IrisWebSocketMessageHandler: quiz answers', () => {
         }, 1);
 
         expect(addedContents(posted)).toEqual([PLACEHOLDER]);
+    });
+});
+
+describe('citation unit titles', () => {
+    const cited = '[cite:L:5:3:::Loops:Explains for-loops]';
+    const frame = {
+        type: 'MESSAGE',
+        runId: 'r1',
+        message: { id: 31, sender: 'LLM', content: [{ type: 'text', textContent: `Use a loop ${cited}` }] },
+        citationInfo: [
+            { entityId: 5, lectureTitle: 'Basics', lectureUnitTitle: 'Loops', lectureId: 2, courseId: 42 },
+            { entityId: 6, lectureTitle: 'Basics', lectureUnitTitle: 'Uncited', lectureId: 2, courseId: 42 },
+        ],
+    };
+
+    it('attaches the titles of the units the answer cites to its bubble', () => {
+        const { handler, posted } = makeHandler({ currentSessionId: 7 });
+        handler.handleIrisWebSocketMessage(frame, 7);
+
+        const added = posted.find((m) => m.type === 'addMessage') as ExtMsg<'addMessage'> | undefined;
+        expect(added?.message.citations).toEqual([{ entityId: 5, lectureTitle: 'Basics', lectureUnitTitle: 'Loops' }]);
+    });
+
+    it('keeps them in host state, so a later transcript of this conversation still has them', () => {
+        const { handler, state } = makeHandler({ currentSessionId: 7 });
+        handler.handleIrisWebSocketMessage(frame, 7);
+
+        const detail = state.snapshot().detail!;
+        expect(transcriptMessage(detail, 'merge')).toMatchObject({
+            messages: [{ id: 31, citations: [{ entityId: 5, lectureUnitTitle: 'Loops' }] }],
+        });
+    });
+
+    it('omits the field on an answer without citations', () => {
+        const { handler, posted } = makeHandler({ currentSessionId: 7 });
+        handler.handleIrisWebSocketMessage({ ...frame, message: { ...frame.message, content: [{ type: 'text', textContent: 'plain' }] } }, 7);
+
+        const added = posted.find((m) => m.type === 'addMessage') as ExtMsg<'addMessage'> | undefined;
+        expect(added?.message).not.toHaveProperty('citations');
     });
 });
