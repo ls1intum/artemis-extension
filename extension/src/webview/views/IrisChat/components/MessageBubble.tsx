@@ -160,6 +160,7 @@ function MessageBubbleComponent({
                                     parseIncompleteMarkdown={isDraft}
                                     components={streamdownComponents}
                                     linkSafety={LINK_SAFETY}
+                                    controls={false}
                                 >
                                     {message.content}
                                 </Streamdown>

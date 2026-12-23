@@ -35,3 +35,10 @@ it('renders a fence without a language as a block, and inline code as text', () 
     expect(screen.getAllByRole('button', { name: 'Copy code' })).toHaveLength(1);
     expect(screen.getByText('sort()').tagName).toBe('CODE');
 });
+
+it('renders a table without the copy, download and fullscreen buttons', () => {
+    renderAnswer('| Sort | Worst |\n|---|---|\n| MergeSort | O(n log n) |');
+    const table = screen.getByRole('table');
+    expect(table).toHaveTextContent('MergeSort');
+    expect(table.closest('[data-streamdown="table-wrapper"]')!.querySelector('button')).toBeNull();
+});

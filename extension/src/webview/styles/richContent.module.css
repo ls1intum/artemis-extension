@@ -100,6 +100,31 @@
     font-weight: 600;
 }
 
+.richContent :global([data-streamdown='table-wrapper']) {
+    margin: 12px 0;
+}
+
+/* The box around the table, so that a wide table scrolls inside the message. */
+.richContent :global([data-streamdown='table-wrapper']) > div {
+    overflow-x: auto;
+}
+
+.richContent table {
+    border-collapse: collapse;
+}
+
+.richContent th,
+.richContent td {
+    padding: 4px 10px;
+    border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+    text-align: left;
+}
+
+.richContent th {
+    background: var(--vscode-textCodeBlock-background);
+    font-weight: 600;
+}
+
 .richContent blockquote {
     margin: 12px 0;
     padding-left: 12px;
