@@ -4,6 +4,19 @@ All notable changes to the Artemis VS Code extension will be documented in this 
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-23
+
+### Added
+
+- **Iris shows its sources.** When Iris cites a lecture or an FAQ, the answer shows a small chip instead of raw text like `[cite:L:42:...]`. Click it to see a summary, the lecture and unit, and the slide or video position.
+
+### Fixed
+
+- **Code blocks in Iris answers are readable in every theme.** The colors follow your VS Code theme, the Copy button is visible, and blocks without a language keep their line breaks.
+- **Links in Iris answers open.** "Open link" in the confirmation dialog did nothing. The dialog now shows the full address and opens the page.
+- **Tables and bold text in Iris answers look right.** Tables have lines and scroll when they are too wide, and the buttons above them that had no styles are gone. Bold text looked like normal text.
+- **Long Iris answers keep their distance to the right edge of the panel.** Text and code could run up to the edge.
+
 ## [1.3.1] - 2026-12-20
 
 ### Security
