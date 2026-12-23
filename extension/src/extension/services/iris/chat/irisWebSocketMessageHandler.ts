@@ -1,5 +1,7 @@
 import * as vscode from 'vscode';
 
+import type { IrisCitationMeta } from '@shared/irisCitations';
+import { citationMetaFor, parseCitationMeta } from '@shared/irisCitations';
 import type { ExtensionToWebviewMessage, IrisRunUiProjection, WebSocketDisplayStatus } from '@shared/messageContracts';
 import { ExtensionMsg } from '@shared/messageContracts';
 import type { IrisChatMessage } from '@shared/types/apiResponses';
@@ -16,6 +18,16 @@ import { ArtemisWebsocketService } from '@extension/services/websocket/artemisWe
 import type { IrisActivityDTO, IrisRunState } from '@extension/types';
 
 import { extractIrisMessageContent } from './messageUtils';
+
+/**
+ * The unit titles a frame's `citationInfo` carries for the units `content`
+ * cites, as a conditional spread: absent rather than empty, like every other
+ * optional wire field (see `toWireMessages`).
+ */
+function citationsOf(frame: IrisWebSocketMessage, content: string): { citations?: IrisCitationMeta[] } {
+    const citations = citationMetaFor(content, parseCitationMeta(frame['citationInfo']));
+    return citations.length > 0 ? { citations } : {};
+}
 
 type ReconnectResult =
     | { status: 'reconnected' }
@@ -100,7 +112,7 @@ export class IrisWebSocketMessageHandler {
             //    Placed here so the USER-echo, bodiless-answer and ARTIFACT
             //    early returns further down cannot skip it.
             if (data.type === 'MESSAGE' && data.message) {
-                conversation.state.upsertMessage(data.message);
+                conversation.state.upsertMessage(data.message, parseCitationMeta(data['citationInfo']));
             }
         }
 
@@ -222,6 +234,7 @@ export class IrisWebSocketMessageHandler {
                 // only after a reload). A proactive push carries no runUi.
                 activities: Array.isArray(msg.activities) ? msg.activities.filter(isIrisActivity) : undefined,
                 final: typeof msg.final === 'boolean' ? msg.final : undefined,
+                ...citationsOf(frame, content),
             },
             // No runUi: a proactive push must leave any in-flight user run untouched.
         });
@@ -302,6 +315,7 @@ export class IrisWebSocketMessageHandler {
                 helpful: typeof msg['helpful'] === 'boolean' ? msg['helpful'] : null,
                 activities: Array.isArray(msg.activities) ? msg.activities.filter(isIrisActivity) : undefined,
                 final: intermediate ? false : undefined,
+                ...citationsOf(frame, content),
             },
             runUi: isRunScoped ? this._buildProjection() : undefined,
         });

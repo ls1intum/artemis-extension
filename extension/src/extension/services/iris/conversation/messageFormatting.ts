@@ -1,3 +1,5 @@
+import type { IrisCitationMeta } from '@shared/irisCitations';
+import { citationMetaFor } from '@shared/irisCitations';
 import type { ExtensionToWebviewMessage } from '@shared/messageContracts';
 import { ExtensionMsg } from '@shared/messageContracts';
 import type { IrisChatMessage } from '@shared/types/apiResponses';
@@ -25,6 +27,8 @@ interface WireMessage {
     proactiveEpisodeId?: string;
     activities?: ReturnType<typeof toActivities>;
     final?: boolean;
+    /** Unit titles for the lecture units this row cites. Omitted, never empty, so a merge cannot blank them. */
+    citations?: IrisCitationMeta[];
 }
 
 function toActivities(message: IrisChatMessage) {
@@ -42,7 +46,7 @@ function toActivities(message: IrisChatMessage) {
  * reads this output, and a point-out row persisted before the answer would
  * otherwise count as that answer.
  */
-export function toWireMessages(messages: IrisChatMessage[] | undefined): WireMessage[] {
+export function toWireMessages(messages: IrisChatMessage[] | undefined, citationInfo: IrisCitationMeta[] = []): WireMessage[] {
     return (messages ?? []).filter((message) => !isHiddenMarker(message)).map((message) => {
         const timestamp = message.sentAt ? new Date(message.sentAt).getTime() : Date.now();
         if (isContextSwap(message)) {
@@ -56,10 +60,12 @@ export function toWireMessages(messages: IrisChatMessage[] | undefined): WireMes
                 timestamp,
             };
         }
+        const content = extractIrisMessageContent(message.content);
+        const citations = citationMetaFor(content, citationInfo);
         return {
             id: message.id,
             role: (message.sender === 'USER' ? 'user' : 'assistant') as 'user' | 'assistant',
-            content: extractIrisMessageContent(message.content),
+            content,
             timestamp,
             helpful: (message as { helpful?: boolean | null }).helpful,
             // Conditional, never `origin: undefined`. `mergeHistory` merges as `{ ...prev, ...inc }`
@@ -71,6 +77,7 @@ export function toWireMessages(messages: IrisChatMessage[] | undefined): WireMes
             ...(message.proactiveEpisodeId !== undefined ? { proactiveEpisodeId: message.proactiveEpisodeId } : {}),
             activities: toActivities(message),
             final: typeof message.final === 'boolean' ? message.final : undefined,
+            ...(citations.length > 0 ? { citations } : {}),
         };
     });
 }
@@ -85,6 +92,6 @@ export function transcriptMessage(detail: SessionDetail, mode: 'load' | 'merge')
     return {
         type: mode === 'merge' ? ExtensionMsg.MergeSessionMessages : ExtensionMsg.LoadMessages,
         sessionId: detail.sessionId,
-        messages: toWireMessages(detail.messages),
+        messages: toWireMessages(detail.messages, detail.citationInfo),
     };
 }

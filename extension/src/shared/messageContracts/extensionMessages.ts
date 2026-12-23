@@ -2,6 +2,7 @@
  * Extension -> Webview message contracts.
  */
 
+import type { IrisCitationMeta } from '@shared/irisCitations';
 import type {
     ExerciseDetailsResponse,
     IrisActivityDTO,
@@ -398,6 +399,8 @@ interface ExtensionMsgPayloads {
             offer?: { offerId: string; moment: 'stuck' | 'abandon'; answered?: 'accept' | 'decline' | 'timeout' };
             activities?: IrisActivityDTO[];
             final?: boolean;
+            /** Unit titles for the lecture units this row cites (`IrisCitationMeta`). Omitted when none. */
+            citations?: IrisCitationMeta[];
         };
         /**
          * Omitted for non-run bubbles (the provider's error messages and
@@ -422,6 +425,8 @@ interface ExtensionMsgPayloads {
             proactiveEpisodeId?: string;
             activities?: IrisActivityDTO[];
             final?: boolean;
+            /** Unit titles for the lecture units this row cites (`IrisCitationMeta`). Omitted when none. */
+            citations?: IrisCitationMeta[];
         }>;
     };
     /**
@@ -452,6 +457,8 @@ interface ExtensionMsgPayloads {
             proactiveEpisodeId?: string;
             activities?: IrisActivityDTO[];
             final?: boolean;
+            /** Unit titles for the lecture units this row cites (`IrisCitationMeta`). Omitted when none. */
+            citations?: IrisCitationMeta[];
         }>;
     };
     /**

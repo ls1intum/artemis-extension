@@ -4,11 +4,13 @@ import ThumbsDown from 'lucide-react/dist/esm/icons/thumbs-down';
 import ThumbsUp from 'lucide-react/dist/esm/icons/thumbs-up';
 import { memo, useMemo, useState } from 'react';
 // @ts-expect-error - streamdown is ESM but TypeScript Node16 resolution complains (TS1479). esbuild handles at bundle time.
-import { Streamdown } from 'streamdown';
+import { defaultRehypePlugins, Streamdown } from 'streamdown';
 
 import { useStreamdownConfig } from '@webview/hooks/useStreamdownConfig';
 import { formatRelativeTime } from '@webview/utils/formatRelativeTime';
 import { activityTrailSummary } from '@webview/views/IrisChat/activityLabels';
+import { CitationContext } from '@webview/views/IrisChat/citations/CitationContext';
+import { prepareCitationContent, rehypeIrisCitations } from '@webview/views/IrisChat/citations/citationMarkdown';
 import type { ChatMessage } from '@webview/views/IrisChat/types';
 
 import { ActivityFeed } from './ActivityFeed';
@@ -69,6 +71,19 @@ function MessageBubbleComponent({
     const streamdownComponents = useStreamdownConfig();
 
     const relativeTime = useMemo(() => formatRelativeTime(message.timestamp), [message.timestamp]);
+
+    // Citation markers become placeholders before markdown parsing and chips after
+    // it. Streamdown's own rehype plugins are kept and ours runs last, after its
+    // sanitizer. Without citations the defaults apply untouched.
+    const { markdown, groups } = useMemo(
+        () => prepareCitationContent(message.content, !!isDraft),
+        [message.content, isDraft],
+    );
+    const rehypePlugins = useMemo(
+        () => (groups.length > 0 ? [...Object.values(defaultRehypePlugins as Record<string, unknown>), [rehypeIrisCitations, groups]] : undefined),
+        [groups],
+    );
+    const citationContext = useMemo(() => ({ groups, meta: message.citations }), [groups, message.citations]);
 
     const handleFeedback = (feedback: 'positive' | 'negative') => {
         if (message.id !== undefined) {
@@ -155,15 +170,18 @@ function MessageBubbleComponent({
                     ) : (
                         <>
                             <div className={styles.content}>
-                                <Streamdown
-                                    mode={isDraft ? 'streaming' : 'static'}
-                                    parseIncompleteMarkdown={isDraft}
-                                    components={streamdownComponents}
-                                    linkSafety={LINK_SAFETY}
-                                    controls={false}
-                                >
-                                    {message.content}
-                                </Streamdown>
+                                <CitationContext.Provider value={citationContext}>
+                                    <Streamdown
+                                        mode={isDraft ? 'streaming' : 'static'}
+                                        parseIncompleteMarkdown={isDraft}
+                                        components={streamdownComponents}
+                                        rehypePlugins={rehypePlugins}
+                                        linkSafety={LINK_SAFETY}
+                                        controls={false}
+                                    >
+                                        {markdown}
+                                    </Streamdown>
+                                </CitationContext.Provider>
                             </div>
                             {collapsible && expanded && (
                                 <button
@@ -305,6 +323,7 @@ const areEqual = (prev: MessageBubbleProps, next: MessageBubbleProps) => {
         prev.message.errorReason === next.message.errorReason &&
         prev.message.final === next.message.final &&
         prev.message.activities === next.message.activities &&
+        prev.message.citations === next.message.citations &&
         prev.message.offer?.offerId === next.message.offer?.offerId &&
         prev.message.offer?.answered === next.message.offer?.answered &&
         prev.isDraft === next.isDraft &&
