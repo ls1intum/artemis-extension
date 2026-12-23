@@ -1,4 +1,5 @@
 import { parseCitationMeta } from '@shared/irisCitations';
+import type { SolutionChoice } from '@shared/messageContracts';
 
 import {
     authenticateWithPassword,
@@ -657,6 +658,19 @@ export class ArtemisApiService {
                 body: JSON.stringify(helpful)
             }
         );
+    }
+
+    /** Answer a solution offer; unless the choice is `SKIP_SUMMARY`, Artemis starts the Iris run that carries it out. */
+    async chooseSolution(sessionId: number, messageId: number, choice: SolutionChoice): Promise<void> {
+        await this.makeRequest(
+            `/api/iris/sessions/${sessionId}/messages/${messageId}/solution-choice`,
+            { method: 'POST', body: JSON.stringify({ choice }) },
+        );
+    }
+
+    /** Close an unanswered solution offer because the student left its session. */
+    async closeSolutionOffer(sessionId: number, messageId: number): Promise<void> {
+        await this.makeRequest(`/api/iris/sessions/${sessionId}/messages/${messageId}/close-solution-offer`, { method: 'POST' });
     }
 
     // Record how the student reacted to a proactive Iris message.

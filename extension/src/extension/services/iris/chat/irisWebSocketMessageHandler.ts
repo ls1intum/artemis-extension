@@ -18,6 +18,7 @@ import { ArtemisWebsocketService } from '@extension/services/websocket/artemisWe
 import type { IrisActivityDTO, IrisRunState } from '@extension/types';
 
 import { extractIrisMessageContent } from './messageUtils';
+import { readSolutionOffer } from './solutionOffer';
 
 /**
  * The unit titles a frame's `citationInfo` carries for the units `content`
@@ -278,7 +279,12 @@ export class IrisWebSocketMessageHandler {
         const intermediate = frame.final === false || msg.final === false;
         this._runs.finalizeRun(frame.runId, intermediate);
 
-        if (!content) {
+        // Artemis re-sends an offer without a runId whenever its response
+        // changes (a click, a typed reply, a session switch), so the bubble
+        // picks up the answered state through the upsert below.
+        const solutionOffer = readSolutionOffer(msg.content);
+
+        if (!content && !solutionOffer) {
             // Bodiless assistant final answer: finalized above (waiting
             // cleared), but nothing to render.
             this.publishCurrentRunUi();
@@ -313,6 +319,7 @@ export class IrisWebSocketMessageHandler {
                 content,
                 timestamp: sentAtMs ?? Date.now(),
                 helpful: typeof msg['helpful'] === 'boolean' ? msg['helpful'] : null,
+                ...(solutionOffer ? { solutionOffer } : {}),
                 activities: Array.isArray(msg.activities) ? msg.activities.filter(isIrisActivity) : undefined,
                 final: intermediate ? false : undefined,
                 ...citationsOf(frame, content),

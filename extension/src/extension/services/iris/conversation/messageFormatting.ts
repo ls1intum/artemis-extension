@@ -1,11 +1,12 @@
 import type { IrisCitationMeta } from '@shared/irisCitations';
 import { citationMetaFor } from '@shared/irisCitations';
-import type { ExtensionToWebviewMessage } from '@shared/messageContracts';
+import type { ExtensionToWebviewMessage, SolutionOfferView } from '@shared/messageContracts';
 import { ExtensionMsg } from '@shared/messageContracts';
 import type { IrisChatMessage } from '@shared/types/apiResponses';
 import type { SessionDetail } from '@shared/types/serverContext';
 
 import { extractIrisMessageContent } from '@extension/services/iris/chat/messageUtils';
+import { readSolutionOffer } from '@extension/services/iris/chat/solutionOffer';
 import { describeContextSwap, isContextSwap, isHiddenMarker, parseContextSwap } from '@extension/services/iris/context/contextMarkers';
 import { isIrisActivity } from '@extension/services/iris/parseIrisWs';
 
@@ -25,10 +26,19 @@ interface WireMessage {
     origin?: 'proactive';
     proactiveOutcome?: 'DISMISSED' | 'RECOVERED' | 'ABANDONED';
     proactiveEpisodeId?: string;
+    /** The solution offer an answer of Iris makes, with its stored response. */
+    solutionOffer?: SolutionOfferView;
     activities?: ReturnType<typeof toActivities>;
     final?: boolean;
     /** Unit titles for the lecture units this row cites. Omitted, never empty, so a merge cannot blank them. */
     citations?: IrisCitationMeta[];
+}
+
+/** Only an answer of Iris can make an offer; Artemis refuses one a student sends. */
+function solutionOfferOf(message: IrisChatMessage): { solutionOffer?: SolutionOfferView } {
+    if (message.sender === 'USER') { return {}; }
+    const solutionOffer = readSolutionOffer(message.content);
+    return solutionOffer ? { solutionOffer } : {};
 }
 
 function toActivities(message: IrisChatMessage) {
@@ -75,6 +85,7 @@ export function toWireMessages(messages: IrisChatMessage[] | undefined, citation
             ...(message.origin === 'PROACTIVE_STRUGGLE' ? { origin: 'proactive' as const } : {}),
             ...(message.proactiveOutcome !== undefined ? { proactiveOutcome: message.proactiveOutcome } : {}),
             ...(message.proactiveEpisodeId !== undefined ? { proactiveEpisodeId: message.proactiveEpisodeId } : {}),
+            ...solutionOfferOf(message),
             activities: toActivities(message),
             final: typeof message.final === 'boolean' ? message.final : undefined,
             ...(citations.length > 0 ? { citations } : {}),

@@ -1,5 +1,5 @@
 import type { IrisCitationMeta } from '@shared/irisCitations';
-import type { ExtMsg } from '@shared/messageContracts';
+import type { ExtMsg, SolutionOfferView } from '@shared/messageContracts';
 import type { ExerciseRef } from '@shared/types';
 import type { IrisActivityDTO } from '@shared/types/apiResponses';
 
@@ -63,6 +63,11 @@ export interface ChatMessage {
      * When set (and `answered` unset), the bubble renders answer buttons; once `answered`, the condensed line.
      */
     offer?: { offerId: string; moment: 'stuck' | 'abandon'; answered?: 'accept' | 'decline' | 'timeout' };
+    /**
+     * The solution offer this answer of Iris makes (persisted by Artemis, unlike `offer` above).
+     * `optimistic` marks a choice the student just clicked that Artemis has not confirmed yet.
+     */
+    solutionOffer?: SolutionOfferView & { optimistic?: boolean };
     errorReason?:
         | 'no-ai'
         | 'no-context'

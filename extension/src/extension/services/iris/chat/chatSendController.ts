@@ -1,14 +1,15 @@
 import * as vscode from 'vscode';
 
-import type { ExtensionToWebviewMessage } from '@shared/messageContracts';
+import type { ExtensionToWebviewMessage, SolutionChoice } from '@shared/messageContracts';
 import { ExtensionMsg } from '@shared/messageContracts';
 
 import type { ArtemisApiService } from '@extension/api';
+import { ApiError } from '@extension/domain';
 import { collectUncommittedFiles } from '@extension/services/iris/conversation/collectUncommittedFiles';
 import type { IrisConversationService } from '@extension/services/iris/conversation/conversationService';
 import { toWireMessages } from '@extension/services/iris/conversation/messageFormatting';
 import { SEND_REJECTION_MESSAGES, SendCoordinator } from '@extension/services/iris/conversation/sendCoordinator';
-import type { IrisRunStateMachine } from '@extension/services/iris/irisRunStateMachine';
+import type { IrisRunStateMachine, RunLifecycle } from '@extension/services/iris/irisRunStateMachine';
 import { createRunLifecycle } from '@extension/services/iris/irisRunStateMachine';
 import { LogCategory, logger } from '@extension/services/loggingService';
 import type { NoAiDetectionService } from '@extension/services/workspace';
@@ -81,6 +82,7 @@ interface ChatSendDeps {
  */
 export class ChatSendController implements vscode.Disposable {
     private readonly _sendCoordinator: SendCoordinator | undefined;
+    private readonly _runLifecycle: RunLifecycle;
 
     /** Generation opened by the most recent send, for the reconnect marker. */
     private _lastSendGeneration: number | undefined;
@@ -102,6 +104,12 @@ export class ChatSendController implements vscode.Disposable {
     public readonly onDidAttemptIrisChatSend = this._onDidAttemptIrisChatSend.event;
 
     constructor(private readonly _deps: ChatSendDeps) {
+        const { runs, websocketMessageHandler } = _deps;
+        this._runLifecycle = createRunLifecycle(
+            runs,
+            () => websocketMessageHandler.resetRunUiAndPublish(),
+            () => websocketMessageHandler.publishCurrentRunUi(),
+        );
         this._sendCoordinator = this._createSendCoordinator();
     }
 
@@ -216,6 +224,53 @@ export class ChatSendController implements vscode.Disposable {
     }
 
     /**
+     * A click on a button of a solution offer, the counterpart of the web
+     * client's `IrisChatService.chooseSolution`. Every choice but
+     * `SKIP_SUMMARY` makes Artemis start an Iris run, so it opens a generation
+     * exactly like a sent message: the thinking indicator shows at once, and
+     * the run's frames bind to it. Artemis re-sends the answered offer over the
+     * websocket, which is what settles the bubble; a refusal undoes the
+     * webview's optimistic choice and says why.
+     */
+    public async chooseSolution(message: { sessionId?: number; messageId?: number; choice?: SolutionChoice }): Promise<void> {
+        const { sessionId, messageId, choice } = message;
+        if (typeof sessionId !== 'number' || typeof messageId !== 'number' || typeof choice !== 'string') { return; }
+        const fail = (text: string) => {
+            this._deps.postMessage({ type: ExtensionMsg.SolutionChoiceFailed, sessionId, messageId });
+            this._deps.postMessage({ type: ExtensionMsg.ShowChatNotice, text, tone: 'error' });
+        };
+
+        const conversation = this._deps.getConversation();
+        const api = this._deps.artemisApi;
+        if (!conversation || !api || conversation.state.snapshot().currentSessionId !== sessionId) {
+            fail(SEND_REJECTION_MESSAGES['conversation-changed']);
+            return;
+        }
+        const startsRun = choice !== 'SKIP_SUMMARY';
+        if (startsRun && this._deps.runs.waiting) {
+            fail(SEND_REJECTION_MESSAGES['send-in-flight']);
+            return;
+        }
+
+        const generation = startsRun ? this._runLifecycle.beginGeneration() : undefined;
+        if (generation !== undefined) { this._lastSendGeneration = generation; }
+        try {
+            await api.chooseSolution(sessionId, messageId, choice);
+            // The answer of Iris is newer than the offer, so the offer is the
+            // baseline a missed terminal frame is recovered against.
+            if (generation !== undefined
+                && generation === this._deps.runs.generation
+                && this._deps.runs.waiting) {
+                this._recovery = { generation, sessionId, baselineMessageId: messageId };
+            }
+        } catch (error: unknown) {
+            logger.error('Solution choice failed', LogCategory.IRIS_CHAT, error);
+            if (generation !== undefined) { this._runLifecycle.abortGeneration(generation); }
+            fail(solutionChoiceErrorText(error));
+        }
+    }
+
+    /**
      * The single path for a resubscribe, covering both halves of the repair.
      *
      * `IrisConversationService.onSubscriptionActive` re-reads the conversation
@@ -294,11 +349,7 @@ export class ChatSendController implements vscode.Disposable {
         const { artemisApi, websocketMessageHandler, workspaceTracker } = this._deps;
         const conversation = this._deps.getConversation();
         if (!artemisApi || !conversation) { return undefined; }
-        const runLifecycle = createRunLifecycle(
-            this._deps.runs,
-            () => websocketMessageHandler.resetRunUiAndPublish(),
-            () => websocketMessageHandler.publishCurrentRunUi(),
-        );
+        const runLifecycle = this._runLifecycle;
         return new SendCoordinator(artemisApi, conversation, {
             runLifecycle: {
                 // Remembers the generation the coordinator opened: the reconnect
@@ -433,6 +484,16 @@ function availabilityOf(result: SendRejection): IrisAvailability {
         case 'ai-not-allowed': return { kind: 'ai-not-allowed', block: result.block };
         default: return { kind: 'unavailable', reason: `Send rejected: ${result.reason}` };
     }
+}
+
+function solutionChoiceErrorText(error: unknown): string {
+    if (error instanceof ApiError && error.status === 429) {
+        return SEND_REJECTION_MESSAGES['rate-limit'];
+    }
+    if (error instanceof ApiError && error.status === 400) {
+        return 'This offer is no longer available.';
+    }
+    return 'Your choice could not be sent. Please try again.';
 }
 
 function friendlyRejectionMessage(result: SendRejection): string {
