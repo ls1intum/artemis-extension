@@ -95,6 +95,11 @@
     text-decoration: underline;
 }
 
+/* Streamdown renders bold text as a span with a Tailwind class, which the webview does not load. */
+.richContent :global([data-streamdown='strong']) {
+    font-weight: 600;
+}
+
 .richContent blockquote {
     margin: 12px 0;
     padding-left: 12px;
