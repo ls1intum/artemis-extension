@@ -12,7 +12,10 @@ import { activityTrailSummary } from '@webview/views/IrisChat/activityLabels';
 import type { ChatMessage } from '@webview/views/IrisChat/types';
 
 import { ActivityFeed } from './ActivityFeed';
+import { LinkDialog, type LinkDialogProps } from './LinkDialog';
 import styles from './MessageBubble.module.css';
+
+const LINK_SAFETY = { enabled: true, renderModal: (props: LinkDialogProps) => <LinkDialog {...props} /> };
 
 interface MessageBubbleProps {
     message: ChatMessage;
@@ -156,6 +159,7 @@ function MessageBubbleComponent({
                                     mode={isDraft ? 'streaming' : 'static'}
                                     parseIncompleteMarkdown={isDraft}
                                     components={streamdownComponents}
+                                    linkSafety={LINK_SAFETY}
                                 >
                                     {message.content}
                                 </Streamdown>
