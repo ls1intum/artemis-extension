@@ -220,6 +220,30 @@ export class AuthManager {
         });
     }
 
+    /**
+     * Swap the token that a request sent for the one the server renewed it with. Whatever no longer
+     * holds the sent token is left alone: the user has signed out or in again since, or another window
+     * has stored its own login.
+     *
+     * The revision does not move, because it is still the same login. A sign-out that is under way has
+     * to clear the renewed token as well.
+     */
+    public async replaceRenewedToken(sent: string, renewed: string): Promise<void> {
+        await this.enqueue(async () => {
+            if (this.memoryToken === sent) {
+                this.memoryToken = renewed;
+            }
+            try {
+                if (await this.context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN) === sent) {
+                    await this.context.secrets.store(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN, renewed);
+                }
+            } catch (err) {
+                // The request that brought the token has succeeded, and the old token stays valid for now.
+                logger.error('Failed to store the renewed login', LogCategory.AUTH, err);
+            }
+        });
+    }
+
     public async clear(): Promise<void> {
         await this.enqueue(() => this.clearInternal());
     }

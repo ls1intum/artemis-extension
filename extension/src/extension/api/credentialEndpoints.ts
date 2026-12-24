@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from '@extension/api/fetchWithTimeout';
+import { jwtCookieOf } from '@extension/api/jwtCookie';
 import { LogCategory, logger } from '@extension/services/loggingService';
 import type { ArtemisUser, AuthenticationResult } from '@extension/types';
 import { ApiError, parseArtemisUser } from '@extension/types';
@@ -187,17 +188,8 @@ export async function authenticateWithPassword(
         }
     }
 
-    // Extract JWT cookie from Set-Cookie header (Desktop auth uses Cookie header)
-    const setCookieHeader = response.headers.get('set-cookie');
-    let jwtCookie = '';
-
-    if (setCookieHeader) {
-        const jwtMatch = setCookieHeader.match(new RegExp(`${CONFIG.AUTH_COOKIE_NAME}=([^;]+)`));
-        if (jwtMatch) {
-            jwtCookie = `${CONFIG.AUTH_COOKIE_NAME}=${jwtMatch[1]}`;
-        }
-    }
-
+    // Desktop auth uses the cookie as it is.
+    const jwtCookie = jwtCookieOf(response);
     if (!jwtCookie) {
         throw new Error('Authentication succeeded but no JWT token received');
     }

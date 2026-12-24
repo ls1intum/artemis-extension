@@ -8,6 +8,7 @@ All notable changes to the Artemis VS Code extension will be documented in this 
 
 - **Signing out ends your session on the Artemis server.** The extension now sends your login with the logout request, so a server that keeps sessions can end the right one. Changing the Artemis server URL does the same for the session on the previous server. Signing out still works when the server cannot be reached.
 - **An ended session asks you to sign in again instead of retrying.** When the server refused the live-updates connection because your session had ended, the extension kept reconnecting with the dead login. It now signs you out and asks you to log in again, as it already did for a rejected request. A request that carried no login, or that was answered by another host, no longer counts as an ended session.
+- **You stay signed in while you use the extension.** The Artemis server extends a login that is in use, but the extension ignored the new login token, so you had to sign in again after 7 days even if you used it every day. It now keeps the new token. How long a login can last in total is still up to the server (30 days by default).
 
 ## [1.4.0] - 2026-12-23
 
