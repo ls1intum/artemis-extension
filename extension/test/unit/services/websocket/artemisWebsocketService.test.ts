@@ -12,7 +12,9 @@ import { MockExtensionContext } from '@test/unit/mocks/vscodeMocks';
 suite('ArtemisWebsocketService refused handshake', () => {
     let sandbox: sinon.SinonSandbox;
     let server: http.Server;
-    let upgrades: number;
+    let upgradeStatus: string;
+    /** The credential of every handshake. */
+    let cookies: (string | undefined)[];
     let context: MockExtensionContext;
     let authManager: AuthManager;
     let service: ArtemisWebsocketService | undefined;
@@ -29,11 +31,12 @@ suite('ArtemisWebsocketService refused handshake', () => {
 
     setup(async () => {
         sandbox = sinon.createSandbox();
-        upgrades = 0;
+        upgradeStatus = '401 Unauthorized';
+        cookies = [];
         server = http.createServer();
-        server.on('upgrade', (_req, socket) => {
-            upgrades++;
-            socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+        server.on('upgrade', (req, socket) => {
+            cookies.push(req.headers.cookie);
+            socket.end(`HTTP/1.1 ${upgradeStatus}\r\nConnection: close\r\n\r\n`);
         });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const serverUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -51,6 +54,19 @@ suite('ArtemisWebsocketService refused handshake', () => {
         await new Promise<void>(resolve => server.close(() => resolve()));
     });
 
+    test('a reconnect uses the token that the server has renewed since', async () => {
+        upgradeStatus = '503 Service Unavailable';
+        await authManager.storeArtemisCredentials('jwt=old', true);
+        service = new ArtemisWebsocketService(authManager);
+
+        void service.connect().catch(() => { /* this test only reads what the server gets */ });
+        await until(() => cookies.length > 0, 'the first attempt');
+        await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+        await until(() => cookies.length > 1, 'the reconnect');
+
+        assert.deepStrictEqual(cookies.slice(0, 2), ['jwt=old', 'jwt=renewed']);
+    });
+
     test('a 401 on the handshake ends the session and stops reconnecting with the dead token', async () => {
         await authManager.storeArtemisCredentials('jwt=dead', true);
         const reported: number[] = [];
@@ -65,7 +81,7 @@ suite('ArtemisWebsocketService refused handshake', () => {
         // STOMP would retry after its 500 ms reconnect delay. Wait past it.
         await sleep(1500);
 
-        assert.strictEqual(upgrades, 1, 'a dead token must not be retried');
+        assert.strictEqual(cookies.length, 1, 'a dead token must not be retried');
         assert.deepStrictEqual(reported.length, 1);
         assert.strictEqual(await context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN), undefined);
         assert.strictEqual(service.connectionState, 'disconnected');

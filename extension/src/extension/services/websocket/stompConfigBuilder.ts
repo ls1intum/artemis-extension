@@ -1,6 +1,7 @@
 import { IFrame, ReconnectionTimeMode, StompConfig } from '@stomp/stompjs';
 import WebSocket from 'ws';
 
+import type { AuthContext } from '@extension/services/auth';
 import { getUserAgent } from '@extension/utils';
 
 const INITIAL_RECONNECT_DELAY_MS = 500;
@@ -11,7 +12,9 @@ const HEARTBEAT_INTERVAL_MS = 10000;
 interface BuildStompConfigDeps {
     /** Generation captured at build time. Compared with currentGeneration() before every callback. */
     generation: number;
-    authHeaders: Record<string, string>;
+    /** The login for the first attempt, replaced by what `readAuth` returns before each one. */
+    auth: AuthContext;
+    readAuth(): Promise<AuthContext>;
     wsUrl: string;
     /** Read at callback time, so the orchestrator can invalidate this attempt. */
     currentGeneration(): number;
@@ -25,7 +28,7 @@ interface BuildStompConfigDeps {
      * The server refused the upgrade with 401: the session behind the token has ended, and every
      * reconnect with the same headers would be refused the same way.
      */
-    onUnauthorized(): void;
+    onUnauthorized(revision: number): void;
     log(message: string): void;
 }
 
@@ -47,7 +50,8 @@ export function handshakeRejectionStatus(err: Error): number | undefined {
  * tearing down the STOMP client mid-callback.
  */
 export function buildStompConfig(deps: BuildStompConfigDeps): StompConfig {
-    const { generation, authHeaders, wsUrl, currentGeneration, log } = deps;
+    const { generation, wsUrl, currentGeneration, log } = deps;
+    let auth = deps.auth;
 
     log(`Reconnect config: delay=${INITIAL_RECONNECT_DELAY_MS}ms, timeout=${CONNECTION_TIMEOUT_MS}ms, heartbeat=${HEARTBEAT_INTERVAL_MS}ms`);
 
@@ -62,18 +66,29 @@ export function buildStompConfig(deps: BuildStompConfigDeps): StompConfig {
         heartbeatOutgoing: HEARTBEAT_INTERVAL_MS,
         discardWebsocketOnCommFailure: true,
 
+        beforeConnect: async () => {
+            // STOMP also reconnects on its own, and the server may have renewed the token since the last attempt.
+            try {
+                auth = await deps.readAuth();
+            } catch (err) {
+                // A rejection here would end the reconnects for good.
+                log(`Could not read the login, using the one of the last attempt: ${err}`);
+            }
+        },
+
         webSocketFactory: () => {
             deps.onWebSocketBeforeOpen();
+            const { headers, revision } = auth;
             const ws = new WebSocket(wsUrl, {
                 headers: {
-                    ...authHeaders,
+                    ...headers,
                     'User-Agent': getUserAgent(),
                 },
             });
             ws.on('error', (err) => {
                 log(`WebSocket error: ${err.message}`);
                 if (handshakeRejectionStatus(err) === 401 && currentGeneration() === generation) {
-                    deps.onUnauthorized();
+                    deps.onUnauthorized(revision);
                 }
             });
             // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- STOMP library expects generic WebSocket type

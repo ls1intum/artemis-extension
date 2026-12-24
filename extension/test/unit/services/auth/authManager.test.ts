@@ -220,6 +220,17 @@ suite('AuthManager token renewal', () => {
         assert.deepStrictEqual(await authManager.getAuthHeaders(), {});
     });
 
+    test('all windows share a remembered login, its renewal and its end', async () => {
+        const otherWindow = new AuthManager(context);
+        await authManager.storeArtemisCredentials('jwt=old', true);
+
+        await otherWindow.replaceRenewedToken('jwt=old', 'jwt=renewed');
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=renewed' });
+
+        await otherWindow.clear();
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), {});
+    });
+
     test('leaves a login that another window has stored alone', async () => {
         await authManager.storeArtemisCredentials('jwt=old', true);
         await context.secrets.store(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN, 'jwt=other-window');
@@ -227,17 +238,16 @@ suite('AuthManager token renewal', () => {
         await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
 
         assert.strictEqual(await secret(), 'jwt=other-window');
-        assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=renewed' });
     });
 
-    test('uses the renewed token even if SecretStorage cannot store it', async () => {
+    test('keeps the old token if SecretStorage cannot store the renewed one', async () => {
         await authManager.storeArtemisCredentials('jwt=old', true);
         const stub = sinon.stub(context.secrets, 'store').rejects(new Error('keychain unavailable'));
 
         try {
             // Must not reject: the request that brought the token has succeeded.
             await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
-            assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=renewed' });
+            assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=old' });
         } finally {
             stub.restore();
         }
