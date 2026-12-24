@@ -66,8 +66,6 @@ export function CodeBlock({ language, children, code }: CodeBlockProps) {
     const [copyText, setCopyText] = useState('Copy');
     const codeContent = code || children || '';
 
-    const theme = 'github-dark';
-
     useEffect(() => {
         const highlight = async () => {
             try {
@@ -79,17 +77,20 @@ export function CodeBlock({ language, children, code }: CodeBlockProps) {
 
                 const html = highlighter.codeToHtml(codeContent, {
                     lang: supportedLang,
-                    theme,
+                    // Every token carries both palettes as CSS variables; CodeBlock.module.css picks one
+                    // by the theme class on the body, so a theme change needs no new highlighting.
+                    themes: { light: 'github-light', dark: 'github-dark' },
+                    defaultColor: false,
                 });
                 setHighlightedHtml(html);
             } catch {
                 // Fallback to plain text if highlighting fails
-                setHighlightedHtml(`<pre><code>${escapeHtml(codeContent)}</code></pre>`);
+                setHighlightedHtml(`<pre class="shiki"><code>${escapeHtml(codeContent)}</code></pre>`);
             }
         };
 
         highlight();
-    }, [codeContent, language, theme]);
+    }, [codeContent, language]);
 
     const handleCopy = async () => {
         try {

@@ -1,3 +1,4 @@
+import type { IrisCitationMeta } from '@shared/irisCitations';
 import type { IrisChatMessage } from '@shared/types/apiResponses';
 import type { ServerContext, SessionDetail, SessionSummary } from '@shared/types/serverContext';
 import { sameContext, summaryOfDetail } from '@shared/types/serverContext';
@@ -311,8 +312,16 @@ export class ConversationState {
      * Deduplicated by server id, because the same message reaches us twice: once
      * in the POST response and once as a websocket frame.
      */
-    public upsertMessage(message: IrisChatMessage): void {
+    public upsertMessage(message: IrisChatMessage, citationInfo: IrisCitationMeta[] = []): void {
         if (!this._detail) { return; }
+        // A live answer's unit titles arrive on its frame, not on the session, so
+        // they are folded in here; a later transcript built from this detail
+        // (reconnect merge, re-open) would otherwise lose them.
+        if (citationInfo.length > 0) {
+            const known = new Map((this._detail.citationInfo ?? []).map((entry) => [entry.entityId, entry]));
+            for (const entry of citationInfo) { known.set(entry.entityId, entry); }
+            this._detail = { ...this._detail, citationInfo: [...known.values()] };
+        }
         // Keep the detail canonical for activity too, or `setOverview`'s
         // re-derivation of the current row would hand back a value older than
         // what we already know and the history would sort backwards.

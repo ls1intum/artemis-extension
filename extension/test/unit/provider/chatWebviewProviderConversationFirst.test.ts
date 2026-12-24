@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as assert from 'assert';
 import * as sinon from 'sinon';
 
+import type { IrisChatMessage } from '@shared/types/apiResponses';
 import type { SessionDetail } from '@shared/types/serverContext';
 
 import { ArtemisApiService } from '@extension/api';
@@ -834,6 +835,8 @@ interface FakeConversation {
      * test in this file already relies on implicitly.
      */
     snapshotCourseId: number;
+    currentSessionId: number;
+    messages: IrisChatMessage[];
 }
 
 function injectFakeConversation(provider: ChatWebviewProvider): FakeConversation {
@@ -846,6 +849,8 @@ function injectFakeConversation(provider: ChatWebviewProvider): FakeConversation
         navigateThrows: false,
         startOutcome: { kind: 'ok' },
         snapshotCourseId: 42,
+        currentSessionId: 1,
+        messages: [],
     };
     (provider as unknown as { _conversation: unknown })._conversation = {
         // The full surface the presenter reads: the provider posts a snapshot
@@ -853,7 +858,10 @@ function injectFakeConversation(provider: ChatWebviewProvider): FakeConversation
         // throw rather than fail an assertion.
         state: {
             get sendInFlight() { return fake.sendInFlight; },
-            snapshot: () => ({ currentSessionId: 1, courseId: fake.snapshotCourseId, courseSessions: [], knownInvisible: [] }),
+            snapshot: () => ({
+                currentSessionId: fake.currentSessionId, courseId: fake.snapshotCourseId, courseSessions: [], knownInvisible: [],
+                detail: { messages: fake.messages },
+            }),
             displayMessageCount: () => 0,
             contentState: () => 'content',
             effectiveContext: () => undefined,
@@ -869,12 +877,14 @@ function injectFakeConversation(provider: ChatWebviewProvider): FakeConversation
         },
         newConversation: async () => {
             fake.calls.push({ name: 'newConversation' });
+            if (fake.newOutcome.kind === 'opened') { fake.currentSessionId = fake.newOutcome.sessionId; }
             return fake.newOutcome;
         },
-        navigateTo: async (params: unknown) => {
+        navigateTo: async (params: { sessionId: number }) => {
             fake.calls.push({ name: 'navigateTo', args: params });
             if (fake.navigateError) { throw fake.navigateError; }
             if (fake.navigateThrows) { throw new Error('gone'); }
+            fake.currentSessionId = params.sessionId;
         },
         switchCourse: async (courseId: unknown) => {
             fake.calls.push({ name: 'switchCourse', args: courseId });
@@ -1094,6 +1104,28 @@ suite('ChatWebviewProvider: the conversation-first dispatcher', () => {
 
         assert.deepStrictEqual(fake.calls, [], 'the host must not reach the service at all');
         assert.deepStrictEqual(noticesFrom(postSpy), []);
+    });
+
+    test('leaving for another conversation closes the open solution offer, a refused navigation does not', async () => {
+        h.api.closeSolutionOffer.resolves();
+        fake.messages = [{
+            id: 10,
+            sender: 'LLM',
+            content: [{ type: 'json', attributes: { type: 'solution-offer', choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] } }],
+        }];
+
+        fake.sendInFlight = true;
+        dispatch(h.provider, 'openConversation', { courseId: 42, sessionId: 5 });
+        dispatch(h.provider, 'newConversation');
+        await settle();
+        assert.strictEqual(h.api.closeSolutionOffer.called, false, 'the student still sees the buttons');
+
+        fake.sendInFlight = false;
+        dispatch(h.provider, 'openConversation', { courseId: 42, sessionId: 5 });
+        await settle();
+        dispatch(h.provider, 'newConversation');
+        await settle();
+        assert.deepStrictEqual(h.api.closeSolutionOffer.args, [[1, 10], [5, 10]]);
     });
 
     test('a refusal ANSWERS on a surface that renders, one per navigation', async () => {

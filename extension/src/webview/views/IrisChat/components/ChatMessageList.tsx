@@ -4,6 +4,7 @@ import ChevronRight from 'lucide-react/dist/esm/icons/chevron-right';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import type { SolutionChoice } from '@shared/messageContracts';
 import type { IrisActivityDTO, IrisRunState } from '@shared/types/apiResponses';
 
 import { useAutoScroll } from '@webview/hooks/useAutoScroll';
@@ -19,6 +20,7 @@ import { type EpisodeOutcome, episodeTopic, episodeTopicFull, outcomeMeta, rowOu
 import { EpisodeTimeline } from './EpisodeTimeline';
 import { type ChatRenderItem, groupByEpisode } from './groupProactiveMessages';
 import { MessageBubble } from './MessageBubble';
+import { latestSolutionOfferId } from './solutionOffer';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import { WelcomeState } from './WelcomeState';
 
@@ -136,6 +138,10 @@ interface ChatMessageListProps {
     onResolve?: (messageId: number, proactiveEpisodeId?: string) => void;
     /** Invoked when the student answers a consented offer bubble (accept/decline). */
     onOfferAnswer?: (offerId: string, episodeId: string | undefined, moment: 'stuck' | 'abandon', action: 'accept' | 'decline') => void;
+    /** Invoked when the student clicks a button of a solution offer; absent while Artemis shows none. */
+    onSolutionChoice?: (messageId: number, choice: SolutionChoice) => void;
+    /** Every offer's buttons are inert, e.g. while Iris answers or a topic change is staged. */
+    solutionChoiceBlocked?: boolean;
 }
 
 /** Delay (ms) between the close row arriving and the episode folding (C7). */
@@ -160,6 +166,8 @@ export function ChatMessageList({
     onDismiss,
     onResolve,
     onOfferAnswer,
+    onSolutionChoice,
+    solutionChoiceBlocked = false,
 }: ChatMessageListProps) {
     const { scrollRef, contentRef, scrollOnSend } = useAutoScroll();
 
@@ -171,6 +179,8 @@ export function ChatMessageList({
     // Group proactive messages by episodeId so all messages sharing an episode
     // collapse into one foldable group regardless of non-proactive turns between them.
     const renderItems = useMemo(() => groupByEpisode(messages), [messages]);
+    // Only the newest offer of the current turn of Iris can still be answered.
+    const answerableOfferId = useMemo(() => latestSolutionOfferId(messages), [messages]);
 
     // Order-safe fold timer (C7). When a foldEpisode with praise arrives, we wait
     // for the close row (closeMessageId) to land before starting a ~5 s countdown.
@@ -224,6 +234,8 @@ export function ChatMessageList({
                 onOfferAnswer={onOfferAnswer}
                 retryDisabled={isRetryDisabled ? isRetryDisabled(message) : false}
                 grouped={grouped}
+                onSolutionChoice={onSolutionChoice}
+                solutionChoiceDisabled={solutionChoiceBlocked || message.id !== answerableOfferId}
             />
         );
     };

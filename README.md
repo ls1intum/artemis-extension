@@ -39,6 +39,7 @@ Seamlessly integrate **Artemis: Interactive Learning with Individual Feedback** 
 - **Personalized Guidance**: Receive hints and explanations tailored to your work
 - **Exercise Q&A**: Ask questions about lectures, exercises, and learning performance
 - **Smart Hints**: Iris provides subtle guidance without giving away full solutions
+- **Lecture Sources**: When Iris cites a lecture or an FAQ, click the source in the answer to see a summary and the slide or video position
 - **Rate Limit Monitoring**: View your API usage and Iris availability status
 
 ### 📊 Connection Status

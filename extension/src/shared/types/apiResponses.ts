@@ -166,6 +166,8 @@ export interface IrisChatSession {
     creationDate?: string;
     lastActivityDate?: string;
     messages?: IrisChatMessage[];
+    /** Lecture unit titles for the units the messages cite; omitted when empty. Narrowed by `parseCitationMeta`. */
+    citationInfo?: unknown;
     [key: string]: unknown;
 }
 

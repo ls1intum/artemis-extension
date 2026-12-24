@@ -1,0 +1,46 @@
+/* The buttons of an Iris solution offer, below the answer that makes it. Mirrors the web client:
+   the first (suggested) choice is solid, the others outlined, all in the primary colour. */
+.choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.choice {
+    padding: 4px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    line-height: 1.4;
+    border-radius: 4px;
+    border: 1px solid var(--vscode-button-background);
+    cursor: pointer;
+}
+
+.solid {
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+}
+
+.solid:hover:not(:disabled) {
+    background: var(--vscode-button-hoverBackground);
+}
+
+.outlined {
+    color: var(--vscode-textLink-foreground);
+    background: transparent;
+}
+
+.outlined:hover:not(:disabled) {
+    background: var(--vscode-toolbar-hoverBackground, transparent);
+}
+
+.choice:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
+}
+
+.choice:disabled {
+    opacity: 0.6;
+    cursor: default;
+}

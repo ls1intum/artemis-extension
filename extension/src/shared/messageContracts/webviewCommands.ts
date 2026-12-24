@@ -3,6 +3,7 @@
  */
 
 import type { AttemptId } from './domainTypes';
+import type { SolutionChoice } from './extensionMessages';
 import type { ProactiveLevel } from './proactiveLevel';
 
 /** Non-command webview message types (ready, requestInit, error) */
@@ -104,6 +105,8 @@ export const WebviewCmd = {
     ReloadChatSession: 'reloadChatSession',
     MessageFeedback: 'messageFeedback',
     MessageProactiveOutcome: 'messageProactiveOutcome',
+    /** A click on a button of an Iris solution offer. */
+    SolutionChoice: 'solutionChoice',
     // Proactive control (AskIris Off/Less/More level)
     RequestProactiveControl: 'requestProactiveControl',
     SetProactiveLevel: 'setProactiveLevel',
@@ -246,6 +249,7 @@ interface WebviewCmdPayloads {
     reloadChatSession: undefined;
     messageFeedback: { sessionId: number; messageId: number; feedback: 'positive' | 'negative' };
     messageProactiveOutcome: { sessionId: number; messageId: number; outcome: 'DISMISSED' | 'RECOVERED'; proactiveEpisodeId?: string };
+    solutionChoice: { sessionId: number; messageId: number; choice: SolutionChoice };
  // courseId lets every _push (init AND toggle) re-derive availability with the course id (slice 5c).
     requestProactiveControl: { exerciseId: number; courseId?: number };
     setProactiveLevel: { exerciseId: number; level: ProactiveLevel; courseId?: number };
@@ -356,6 +360,7 @@ const PAYLOAD_REQUIRED: readonly Exclude<WebviewCmd, PayloadlessCmd>[] = [
     WebviewCmd.SendMessage,
     WebviewCmd.MessageFeedback,
     WebviewCmd.MessageProactiveOutcome,
+    WebviewCmd.SolutionChoice,
     WebviewCmd.RequestProactiveControl,
     WebviewCmd.SetProactiveLevel,
     WebviewCmd.OpenFile,
