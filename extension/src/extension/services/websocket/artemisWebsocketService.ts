@@ -38,7 +38,14 @@ export class ArtemisWebsocketService {
     private readonly _onDidChangeConnectionState = new vscode.EventEmitter<{ connected: boolean; wasEverConnected: boolean }>();
     public readonly onDidChangeConnectionState = this._onDidChangeConnectionState.event;
 
-    constructor(authManager: AuthManager) {
+    /**
+     * @param onSessionEnded Told that the server refused the handshake with 401 for the credential with
+     *   the given revision. Resolves true when that credential was the live one and has been cleared.
+     */
+    constructor(
+        authManager: AuthManager,
+        private readonly _onSessionEnded: (revision: number) => Promise<boolean> = async () => false,
+    ) {
         this._authManager = authManager;
         this._sessionId = this._generateSecureSessionId();
         this._subscriptions = new SubscriptionRegistry({ log: (m) => this._log(m) });
@@ -77,7 +84,7 @@ export class ArtemisWebsocketService {
         const { generation, promise } = begin;
         try {
             await this._teardownExistingClient();
-            const { authHeaders, wsUrl } = await this._prepareConnectionContext();
+            const { authHeaders, authRevision, wsUrl } = await this._prepareConnectionContext();
             this._client = this._createClient(buildStompConfig({
                 generation,
                 authHeaders,
@@ -88,6 +95,7 @@ export class ArtemisWebsocketService {
                 onWebSocketError: (msg) => this._onStompError(msg),
                 onDisconnected: () => this._onStompDisconnected(),
                 onWebSocketBeforeOpen: () => this._lifecycle.recordWebSocketReopened(),
+                onUnauthorized: () => { void this._onHandshakeUnauthorized(authRevision); },
                 log: (m) => this._log(m),
             }));
             // Note: NO attachClient() here. The registry attaches only inside
@@ -227,6 +235,23 @@ export class ArtemisWebsocketService {
         this._subscriptions.detachClient();
     }
 
+    /**
+     * The handshake was refused with 401, so the session behind this token has ended. STOMP would
+     * retry with the same dead token until MAX_CONNECTION_ATTEMPTS, so stop it, then let the owner
+     * clear the credential and prompt. When the credential has meanwhile been replaced, the newer
+     * sign-in's own connect() tears this client down and the owner is left alone.
+     */
+    private async _onHandshakeUnauthorized(revision: number): Promise<void> {
+        this._log('WebSocket handshake refused with 401; the session has ended');
+        try {
+            if (await this._onSessionEnded(revision)) {
+                await this.disconnect();
+            }
+        } catch (error) {
+            logger.error('Failed to handle a refused WebSocket handshake', LogCategory.WEBSOCKET, error);
+        }
+    }
+
     private _onStompDisconnected(): void {
         const directive = this._lifecycle.recordDisconnect({ hasClient: !!this._client });
         if (directive.clearedConnectedState) {
@@ -247,11 +272,11 @@ export class ArtemisWebsocketService {
         this._client = undefined;
     }
 
-    private async _prepareConnectionContext(): Promise<{ authHeaders: Record<string, string>; wsUrl: string }> {
+    private async _prepareConnectionContext(): Promise<{ authHeaders: Record<string, string>; authRevision: number; wsUrl: string }> {
         const serverUrl = resolveServerUrl();
         this._log(`Connecting to Artemis WebSocket (attempt ${this._lifecycle.reconnectAttempts + 1}/${MAX_CONNECTION_ATTEMPTS})...`);
 
-        const authHeaders = await this._authManager.getAuthHeaders();
+        const { headers: authHeaders, revision: authRevision } = await this._authManager.getAuthContext();
         if (Object.keys(authHeaders).length === 0) {
             const errorMsg = 'No authentication cookie available. Please log in first.';
             this._log(`⚠️ ${errorMsg}`);
@@ -265,7 +290,7 @@ export class ArtemisWebsocketService {
 
         const wsUrl = buildWebSocketUrl(serverUrl);
         this._log(`Connecting to ${wsUrl}`);
-        return { authHeaders, wsUrl };
+        return { authHeaders, authRevision, wsUrl };
     }
 
     private _generateSecureSessionId(): string {

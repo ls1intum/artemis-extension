@@ -139,6 +139,97 @@ suite('Artemis API Service Test Suite', () => {
             'an old request being told its token is dead says nothing about the token the user has now');
     });
 
+    suite('a 401 on an authenticated request means the session ended', () => {
+        const unauthorized = (url = '') => (async () => ({ ok: false, status: 401, url, text: async () => '' })) as any;
+
+        test('clears the credential and fires the handler once, however many requests fail', async () => {
+            await authManager.storeArtemisCredentials('jwt=dead', true);
+            let fired = 0;
+            apiService.onAuthExpired = () => { fired++; };
+            global.fetch = unauthorized();
+
+            await Promise.all([apiService.getCurrentUser(), apiService.getCurrentUser(), apiService.getCurrentUser()]
+                .map(request => assert.rejects(request, (err: unknown) => err instanceof ApiError && err.status === 401)));
+
+            assert.strictEqual(fired, 1, 'concurrent 401s must not stack prompts');
+            assert.strictEqual(await context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN), undefined);
+        });
+
+        test('fires again after the guard is reset by a new sign-in', async () => {
+            let fired = 0;
+            apiService.onAuthExpired = () => { fired++; };
+            global.fetch = unauthorized();
+
+            await assert.rejects(() => apiService.getCurrentUser());
+            apiService.resetAuthExpiredGuard();
+            await assert.rejects(() => apiService.getCurrentUser());
+
+            assert.strictEqual(fired, 2);
+        });
+
+        test('does nothing for a request that carried no credential', async () => {
+            await authManager.storeArtemisCredentials('jwt=keep', true);
+            authManager.getAuthContext = async () => ({ headers: {}, revision: authManager.currentCredentialRevision() });
+            let fired = 0;
+            apiService.onAuthExpired = () => { fired++; };
+            global.fetch = unauthorized();
+
+            await assert.rejects(() => apiService.getProfileInfo(), (err: unknown) => err instanceof ApiError && err.status === 401);
+
+            assert.strictEqual(fired, 0, 'a user who never signed in has no session to lose');
+            assert.strictEqual(await context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN), 'jwt=keep');
+        });
+
+        test('does nothing when the 401 comes from another host after a redirect', async () => {
+            await authManager.storeArtemisCredentials('jwt=keep', true);
+            let fired = 0;
+            apiService.onAuthExpired = () => { fired++; };
+            global.fetch = unauthorized('https://elsewhere.example.org/login');
+
+            await assert.rejects(() => apiService.getCurrentUser(), (err: unknown) => err instanceof ApiError && err.status === 401);
+
+            assert.strictEqual(fired, 0);
+            assert.strictEqual(await context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN), 'jwt=keep');
+        });
+
+        test('does nothing for a 403', async () => {
+            await authManager.storeArtemisCredentials('jwt=keep', true);
+            let fired = 0;
+            apiService.onAuthExpired = () => { fired++; };
+            global.fetch = (async () => ({ ok: false, status: 403, text: async () => '' })) as any;
+
+            await assert.rejects(() => apiService.getCurrentUser(), (err: unknown) => err instanceof ApiError && err.status === 403);
+
+            assert.strictEqual(fired, 0);
+            assert.strictEqual(await context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN), 'jwt=keep');
+        });
+
+        test('handleSessionEnded spares a credential that replaced the one reported', async () => {
+            await authManager.storeArtemisCredentials('jwt=old', true);
+            const staleRevision = authManager.currentCredentialRevision();
+            await authManager.storeArtemisCredentials('jwt=new', true);
+            let fired = 0;
+            apiService.onAuthExpired = () => { fired++; };
+
+            assert.strictEqual(await apiService.handleSessionEnded(staleRevision), false);
+
+            assert.strictEqual(fired, 0);
+            assert.strictEqual(await context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN), 'jwt=new');
+        });
+
+        test('a login endpoint answering 401 leaves the stored session alone', async () => {
+            await authManager.storeArtemisCredentials('jwt=keep', true);
+            let fired = 0;
+            apiService.onAuthExpired = () => { fired++; };
+            global.fetch = unauthorized();
+
+            await assert.rejects(() => apiService.getCurrentUserWithToken('jwt=candidate'));
+
+            assert.strictEqual(fired, 0);
+            assert.strictEqual(await context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN), 'jwt=keep');
+        });
+    });
+
     test('should handle generic API error', async () => {
         global.fetch = async () => ({
             ok: false,
@@ -1514,6 +1605,34 @@ suite('Artemis API Service Test Suite', () => {
         } finally {
             clock.restore();
         }
+    });
+
+    test('logoutFromServer posts to the logout endpoint with the Desktop cookie, and no Bearer header', async () => {
+        const desktopAuth = new AuthManager(new MockExtensionContext());
+        await desktopAuth.storeArtemisCredentials('jwt=desktop-token', true);
+        let seen: { url: string; init: any } | undefined;
+        global.fetch = (async (url: any, init: any) => { seen = { url, init }; return { ok: true, status: 200 }; }) as any;
+
+        await new TestableArtemisApiService(desktopAuth).logoutFromServer();
+
+        assert.strictEqual(seen?.url, `https://artemis.example.com${CONFIG.API.ENDPOINTS.LOGOUT}`);
+        assert.strictEqual(seen?.init.method, 'POST');
+        assert.strictEqual(seen?.init.headers['Cookie'], 'jwt=desktop-token');
+        assert.strictEqual(seen?.init.headers['Authorization'], undefined, 'never both');
+    });
+
+    test('logoutFromServer posts with the raw Bearer token in Theia, and no cookie', async () => {
+        const theiaAuth = new AuthManager(new MockExtensionContext());
+        theiaAuth.enableBearerAuth();
+        await theiaAuth.storeArtemisCredentials('theia-token', false);
+        let seen: any;
+        global.fetch = (async (_url: any, init: any) => { seen = init; return { ok: true, status: 200 }; }) as any;
+
+        await new TestableArtemisApiService(theiaAuth).logoutFromServer();
+
+        assert.strictEqual(seen.method, 'POST');
+        assert.strictEqual(seen.headers['Authorization'], 'Bearer theia-token');
+        assert.strictEqual(seen.headers['Cookie'], undefined, 'never both');
     });
 
     test('logoutFromServer stays best-effort when the server URL itself cannot be resolved', async () => {

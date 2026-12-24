@@ -21,7 +21,21 @@ interface BuildStompConfigDeps {
     onDisconnected(): void;
     /** Fires immediately before each WebSocket construction, to reset per-attempt counters. */
     onWebSocketBeforeOpen(): void;
+    /**
+     * The server refused the upgrade with 401: the session behind the token has ended, and every
+     * reconnect with the same headers would be refused the same way.
+     */
+    onUnauthorized(): void;
     log(message: string): void;
+}
+
+/**
+ * The HTTP status the server answered a WebSocket upgrade with, or undefined for any other error.
+ * `ws` reports a refused handshake only as the message `Unexpected server response: <status>`.
+ */
+export function handshakeRejectionStatus(err: Error): number | undefined {
+    const match = /^Unexpected server response: (\d{3})$/.exec(err.message);
+    return match ? Number(match[1]) : undefined;
 }
 
 /**
@@ -56,7 +70,12 @@ export function buildStompConfig(deps: BuildStompConfigDeps): StompConfig {
                     'User-Agent': getUserAgent(),
                 },
             });
-            ws.on('error', (err) => log(`WebSocket error: ${err.message}`));
+            ws.on('error', (err) => {
+                log(`WebSocket error: ${err.message}`);
+                if (handshakeRejectionStatus(err) === 401 && currentGeneration() === generation) {
+                    deps.onUnauthorized();
+                }
+            });
             // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-return -- STOMP library expects generic WebSocket type
             return ws as any;
         },

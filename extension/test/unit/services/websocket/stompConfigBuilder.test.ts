@@ -1,6 +1,8 @@
 import * as assert from 'assert';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
 
-import { buildStompConfig } from '@extension/services/websocket/stompConfigBuilder';
+import { buildStompConfig, handshakeRejectionStatus } from '@extension/services/websocket/stompConfigBuilder';
 
 suite('buildStompConfig', () => {
     function makeDeps(overrides: Partial<Parameters<typeof buildStompConfig>[0]> = {}) {
@@ -14,6 +16,7 @@ suite('buildStompConfig', () => {
             onWebSocketError: (_msg: string) => { /* spy */ },
             onDisconnected: () => { /* spy */ },
             onWebSocketBeforeOpen: () => { /* spy */ },
+            onUnauthorized: () => { /* spy */ },
             log: (_msg: string) => { /* spy */ },
             ...overrides,
         };
@@ -126,5 +129,62 @@ suite('buildStompConfig', () => {
         try { cfg.webSocketFactory!(); } catch { /* ignore */ }
         try { cfg.webSocketFactory!(); } catch { /* ignore */ }
         assert.strictEqual(beforeOpenCalls, 2);
+    });
+    suite('refused handshake', () => {
+        let server: http.Server;
+        let wsUrl: string;
+        let upgradeStatus: string;
+        let seenHeaders: http.IncomingHttpHeaders | undefined;
+
+        setup(async () => {
+            upgradeStatus = '401 Unauthorized';
+            seenHeaders = undefined;
+            server = http.createServer();
+            server.on('upgrade', (req, socket) => {
+                seenHeaders = req.headers;
+                socket.end(`HTTP/1.1 ${upgradeStatus}\r\nConnection: close\r\n\r\n`);
+            });
+            await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+            wsUrl = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/websocket/websocket`;
+        });
+
+        teardown(async () => {
+            await new Promise<void>(resolve => server.close(() => resolve()));
+        });
+
+        async function attempt(overrides: Partial<Parameters<typeof buildStompConfig>[0]>): Promise<void> {
+            const cfg = buildStompConfig(makeDeps({ wsUrl, ...overrides }));
+            const ws = cfg.webSocketFactory!() as { on(event: string, cb: () => void): void };
+            await new Promise<void>(resolve => ws.on('close', resolve));
+        }
+
+        test('a 401 on the upgrade reports the session as ended', async () => {
+            let calls = 0;
+            await attempt({ onUnauthorized: () => { calls++; } });
+            assert.strictEqual(calls, 1);
+            assert.strictEqual(seenHeaders?.['cookie'], 'jwt=abc', 'the credential is sent in the mode\'s own format');
+        });
+
+        test('a 403 or a server error on the upgrade is not a session end', async () => {
+            let calls = 0;
+            for (const status of ['403 Forbidden', '503 Service Unavailable']) {
+                upgradeStatus = status;
+                await attempt({ onUnauthorized: () => { calls++; } });
+            }
+            assert.strictEqual(calls, 0);
+        });
+
+        test('a 401 for a superseded attempt is ignored', async () => {
+            let calls = 0;
+            await attempt({ currentGeneration: () => 8, onUnauthorized: () => { calls++; } });
+            assert.strictEqual(calls, 0);
+        });
+    });
+
+    test('handshakeRejectionStatus reads only the status of a refused upgrade', () => {
+        assert.strictEqual(handshakeRejectionStatus(new Error('Unexpected server response: 401')), 401);
+        assert.strictEqual(handshakeRejectionStatus(new Error('Unexpected server response: 503')), 503);
+        assert.strictEqual(handshakeRejectionStatus(new Error('connect ECONNREFUSED 127.0.0.1:1')), undefined);
+        assert.strictEqual(handshakeRejectionStatus(new Error('Opening handshake has timed out')), undefined);
     });
 });

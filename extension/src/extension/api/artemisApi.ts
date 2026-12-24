@@ -8,6 +8,8 @@ import {
     postLogout,
 } from '@extension/api/credentialEndpoints';
 import { fetchWithTimeout } from '@extension/api/fetchWithTimeout';
+import { toApiError } from '@extension/api/responseError';
+import { isSameOrigin } from '@extension/api/sameOrigin';
 import { LoginOptionsResponse } from '@extension/domain/auth';
 import type { ProblemStatementRenderRequest, RenderedProblemStatementDTO } from '@extension/domain/problemStatementRendering';
 import { AuthManager } from '@extension/services/auth/authManager';
@@ -96,6 +98,31 @@ export class ArtemisApiService {
         this._authExpiredFired = false;
     }
 
+    /**
+     * The server answered 401 to a request or a websocket handshake that carried the credential with
+     * revision `revision`: the session behind that token has ended. Clear the credential and fire the
+     * auth-expired handler, at most once until {@link resetAuthExpiredGuard}.
+     *
+     * Returns false, doing nothing, when the credential has been replaced since the caller read it:
+     * a slow request can be told its token is dead long after the user signed in again, and clearing
+     * then would sign them out of a session this response knows nothing about.
+     */
+    public async handleSessionEnded(revision: number): Promise<boolean> {
+        const cleared = await this.authManager.clearIfUnchanged(revision);
+        if (!cleared) {
+            return false;
+        }
+        // Fire-and-forget so the caller is not blocked on UI. The guard stops concurrent 401s from
+        // stacking duplicate prompts.
+        if (!this._authExpiredFired && this._onAuthExpired) {
+            this._authExpiredFired = true;
+            void Promise.resolve(this._onAuthExpired()).catch(err => {
+                logger.error('Error in onAuthExpired handler', LogCategory.AUTH, err);
+            });
+        }
+        return true;
+    }
+
     protected getServerUrl(): string {
         return resolveServerUrl();
     }
@@ -119,58 +146,19 @@ export class ArtemisApiService {
 
         if (!response.ok) {
             if (response.status === 401) {
-                // Only the credential this request actually used. A slow request can be told its token
-                // is dead long after the user has signed in again, and clearing then would sign them
-                // out of a session this response knows nothing about.
-                const cleared = await this.authManager.clearIfUnchanged(revision);
-                if (!cleared) {
-                    // A newer credential is live. Firing the auth-expired handler would tear down the
-                    // session for that credential even though its own token was never rejected.
-                    throw new ApiError(`Request failed: ${response.status}`, response.status);
-                }
-                // Fire callback at most once to prevent duplicate prompts from concurrent 401s.
-                // Fire-and-forget so the ApiError throws immediately without blocking on UI.
-                if (!this._authExpiredFired && this._onAuthExpired) {
-                    this._authExpiredFired = true;
-                    void Promise.resolve(this._onAuthExpired()).catch(err => {
-                        logger.error('Error in onAuthExpired handler', LogCategory.AUTH, err);
-                    });
+                // Only a 401 from the configured Artemis server, for a request that carried a credential,
+                // means the session ended. A request with no credential was never signed in, and an
+                // answer from another host (a redirect) says nothing about this credential.
+                if (Object.keys(headers).length > 0 && isSameOrigin(url, response.url)) {
+                    const cleared = await this.handleSessionEnded(revision);
+                    if (!cleared) {
+                        throw new ApiError(`Request failed: ${response.status}`, response.status);
+                    }
                 }
                 throw new ApiError('Authentication failed. Please log in again.', 401);
             }
 
-            let errorMessage = `API request failed: ${response.status}`;
-            let errorDetail: string | undefined;
-            let errorKey: string | undefined;
-            try {
-                const errorBody = await response.text();
-                if (errorBody) {
-                    try {
-                        const parsed: unknown = JSON.parse(errorBody);
-                        // Artemis uses different fields for error messages
-                        if (parsed && typeof parsed === 'object') {
-                            const errorObj = parsed as { message?: string; detail?: string; title?: string; error?: string; errorKey?: string };
-                            errorDetail = errorObj.message || errorObj.detail || errorObj.title || errorObj.error;
-                            // Kept separately: `errorDetail` above is a fallback chain over
-                            // human-facing fields, so it is not safe to branch on.
-                            errorKey = typeof errorObj.errorKey === 'string' ? errorObj.errorKey : undefined;
-                        }
-                    } catch {
-                        // Response is not JSON, use raw text if meaningful
-                        if (errorBody.length < 200 && !errorBody.includes('<')) {
-                            errorDetail = errorBody;
-                        }
-                    }
-                }
-            } catch {
-                // Failed to read response body, continue with generic message
-            }
-
-            if (errorDetail) {
-                errorMessage = `${errorMessage}: ${errorDetail}`;
-            }
-
-            throw new ApiError(errorMessage, response.status, errorDetail, errorKey);
+            throw await toApiError(response);
         }
 
         return response;
