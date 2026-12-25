@@ -1,5 +1,6 @@
 export { AuthCancellationService } from './authCancellationService';
 export { AuthFlowHandler } from './authFlowHandler';
+export type { AuthContext } from './authManager';
 export { AuthManager } from './authManager';
 export { LoginCancelledError } from './loginCancelledError';
 export { OidcLoginService } from './oidcLoginService';

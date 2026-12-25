@@ -3,10 +3,21 @@ import * as vscode from 'vscode';
 import { LogCategory, logger } from '@extension/services/loggingService';
 import { CONFIG } from '@extension/utils';
 
+/** The auth headers and the revision of the credential they carry. */
+export interface AuthContext {
+    headers: Record<string, string>;
+    revision: number;
+}
+
 // Manages authentication tokens for both VS Code Desktop and Theia/EduIDE.
 // Desktop: JWT stored as cookie string ("jwt=<token>"), sent as Cookie header.
 // Theia:   Raw JWT from environment variable, sent as Authorization: Bearer header.
 export class AuthManager {
+    /**
+     * Only a login that is not remembered, or Theia's. A remembered one is always read from SecretStorage,
+     * which all windows share: a copy would miss that another window renewed or ended the login, and once
+     * the copy expires, its 401 would delete the renewed login for all of them.
+     */
     private memoryToken?: string;
     private context: vscode.ExtensionContext;
     private _useBearerAuth = false;
@@ -119,7 +130,7 @@ export class AuthManager {
      * Fetching them separately would let a mutation land between the two calls, so a caller could pair
      * an old credential's headers with a new credential's revision and then decide it still owns it.
      */
-    public async getAuthContext(): Promise<{ headers: Record<string, string>; revision: number }> {
+    public async getAuthContext(): Promise<AuthContext> {
         return this.enqueue(async () => {
             const token = await this.getStoredToken();
             return {
@@ -214,9 +225,33 @@ export class AuthManager {
                 return false;
             }
 
-            this.memoryToken = token;
+            this.memoryToken = persist ? undefined : token;
             this.credentialRevision++;
             return true;
+        });
+    }
+
+    /**
+     * Swap the token that a request sent for the one the server renewed it with. Whatever no longer
+     * holds the sent token is left alone: the user has signed out or in again since, or another window
+     * has stored its own login.
+     *
+     * The revision does not move, because it is still the same login. A sign-out that is under way has
+     * to clear the renewed token as well.
+     */
+    public async replaceRenewedToken(sent: string, renewed: string): Promise<void> {
+        await this.enqueue(async () => {
+            if (this.memoryToken === sent) {
+                this.memoryToken = renewed;
+            }
+            try {
+                if (await this.context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN) === sent) {
+                    await this.context.secrets.store(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN, renewed);
+                }
+            } catch (err) {
+                // The request that brought the token has succeeded, and the old token stays valid for now.
+                logger.error('Failed to store the renewed login', LogCategory.AUTH, err);
+            }
         });
     }
 

@@ -162,6 +162,98 @@ suite('AuthManager Test Suite', () => {
     });
 });
 
+suite('AuthManager token renewal', () => {
+    let context: MockExtensionContext;
+    let authManager: AuthManager;
+    const secret = () => context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN);
+
+    setup(() => {
+        context = new MockExtensionContext();
+        authManager = new AuthManager(context);
+    });
+
+    test('replaces a remembered token without counting as a new sign-in', async () => {
+        await authManager.storeArtemisCredentials('jwt=old', true);
+        const revision = authManager.currentCredentialRevision();
+
+        await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+
+        assert.strictEqual(await secret(), 'jwt=renewed');
+        // The revision stays: a sign-out that started before the renewal has to end this session as well.
+        assert.deepStrictEqual(await authManager.getAuthContext(), { headers: { 'Cookie': 'jwt=renewed' }, revision });
+    });
+
+    test('replaces a token that only SecretStorage holds, as after a restart', async () => {
+        await context.secrets.store(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN, 'jwt=old');
+
+        await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+
+        assert.strictEqual(await secret(), 'jwt=renewed');
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=renewed' });
+    });
+
+    test('does not persist the token of a login that is not remembered', async () => {
+        await authManager.storeArtemisCredentials('jwt=old', false);
+
+        await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+
+        assert.strictEqual(await secret(), undefined);
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=renewed' });
+    });
+
+    test('spares a login that followed the renewed one', async () => {
+        await authManager.storeArtemisCredentials('jwt=new-login', true);
+
+        await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+
+        assert.strictEqual(await secret(), 'jwt=new-login');
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=new-login' });
+    });
+
+    test('does not bring back a login that was signed out in the meantime', async () => {
+        await authManager.storeArtemisCredentials('jwt=old', true);
+        await authManager.clear();
+
+        await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+
+        assert.strictEqual(await secret(), undefined);
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), {});
+    });
+
+    test('all windows share a remembered login, its renewal and its end', async () => {
+        const otherWindow = new AuthManager(context);
+        await authManager.storeArtemisCredentials('jwt=old', true);
+
+        await otherWindow.replaceRenewedToken('jwt=old', 'jwt=renewed');
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=renewed' });
+
+        await otherWindow.clear();
+        assert.deepStrictEqual(await authManager.getAuthHeaders(), {});
+    });
+
+    test('leaves a login that another window has stored alone', async () => {
+        await authManager.storeArtemisCredentials('jwt=old', true);
+        await context.secrets.store(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN, 'jwt=other-window');
+
+        await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+
+        assert.strictEqual(await secret(), 'jwt=other-window');
+    });
+
+    test('keeps the old token if SecretStorage cannot store the renewed one', async () => {
+        await authManager.storeArtemisCredentials('jwt=old', true);
+        const stub = sinon.stub(context.secrets, 'store').rejects(new Error('keychain unavailable'));
+
+        try {
+            // Must not reject: the request that brought the token has succeeded.
+            await authManager.replaceRenewedToken('jwt=old', 'jwt=renewed');
+            assert.deepStrictEqual(await authManager.getAuthHeaders(), { 'Cookie': 'jwt=old' });
+        } finally {
+            stub.restore();
+        }
+    });
+});
+
 suite('AuthManager credential transaction', () => {
     let context: MockExtensionContext;
     let authManager: AuthManager;

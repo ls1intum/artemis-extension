@@ -230,6 +230,60 @@ suite('Artemis API Service Test Suite', () => {
         });
     });
 
+    suite('a token that the server renewed', () => {
+        let signedIn: AuthManager;
+        let api: TestableArtemisApiService;
+        const secret = () => context.secrets.get(CONFIG.SECRET_KEYS.ARTEMIS_TOKEN);
+
+        setup(async () => {
+            // The real getAuthContext(), unlike the bearer stub of the outer suite.
+            signedIn = new AuthManager(context);
+            api = new TestableArtemisApiService(signedIn);
+            await signedIn.storeArtemisCredentials('jwt=old', true);
+        });
+
+        function answerWith(setCookie: string, { status = 200, url = '' } = {}): void {
+            global.fetch = (async () => {
+                const response = new Response('{"id":1,"login":"test"}', { status, headers: { 'Set-Cookie': setCookie } });
+                Object.defineProperty(response, 'url', { value: url });
+                return response;
+            }) as any;
+        }
+
+        test('is remembered and used from the next request on', async () => {
+            answerWith('jwt=renewed; Path=/; Secure; HttpOnly; Max-Age=604800; SameSite=Lax');
+
+            await api.getCurrentUser();
+
+            assert.strictEqual(await secret(), 'jwt=renewed');
+            assert.deepStrictEqual(await signedIn.getAuthHeaders(), { 'Cookie': 'jwt=renewed' });
+        });
+
+        test('is kept even if the request itself fails', async () => {
+            answerWith('jwt=renewed; Path=/', { status: 404 });
+
+            await assert.rejects(() => api.getCurrentUser(), (err: unknown) => err instanceof ApiError && err.status === 404);
+
+            assert.strictEqual(await secret(), 'jwt=renewed');
+        });
+
+        test('is ignored when another host answered after a redirect', async () => {
+            answerWith('jwt=foreign; Path=/', { url: 'https://elsewhere.example.org/login' });
+
+            await api.getCurrentUser();
+
+            assert.strictEqual(await secret(), 'jwt=old');
+        });
+
+        test('is not mistaken for a cookie that the server removes', async () => {
+            answerWith('jwt=; Path=/; Max-Age=0');
+
+            await api.getCurrentUser();
+
+            assert.strictEqual(await secret(), 'jwt=old');
+        });
+    });
+
     test('should handle generic API error', async () => {
         global.fetch = async () => ({
             ok: false,

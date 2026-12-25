@@ -8,6 +8,7 @@ import {
     postLogout,
 } from '@extension/api/credentialEndpoints';
 import { fetchWithTimeout } from '@extension/api/fetchWithTimeout';
+import { jwtCookieOf } from '@extension/api/jwtCookie';
 import { toApiError } from '@extension/api/responseError';
 import { isSameOrigin } from '@extension/api/sameOrigin';
 import { LoginOptionsResponse } from '@extension/domain/auth';
@@ -143,6 +144,13 @@ export class ArtemisApiService {
                 ...options.headers,
             },
         });
+
+        // The server extends a login in use by answering with a new token, but only for one sent as a cookie.
+        const sentToken = headers['Cookie'];
+        const renewedToken = sentToken && isSameOrigin(url, response.url) ? jwtCookieOf(response) : undefined;
+        if (renewedToken) {
+            await this.authManager.replaceRenewedToken(sentToken, renewedToken);
+        }
 
         if (!response.ok) {
             if (response.status === 401) {

@@ -8,7 +8,8 @@ suite('buildStompConfig', () => {
     function makeDeps(overrides: Partial<Parameters<typeof buildStompConfig>[0]> = {}) {
         return {
             generation: 7,
-            authHeaders: { Cookie: 'jwt=abc' },
+            auth: { headers: { Cookie: 'jwt=abc' }, revision: 1 },
+            readAuth: async () => ({ headers: { Cookie: 'jwt=abc' }, revision: 1 }),
             wsUrl: 'wss://example.com/websocket/websocket',
             currentGeneration: () => 7,
             onConnected: () => { /* spy */ },
@@ -153,10 +154,34 @@ suite('buildStompConfig', () => {
         });
 
         async function attempt(overrides: Partial<Parameters<typeof buildStompConfig>[0]>): Promise<void> {
-            const cfg = buildStompConfig(makeDeps({ wsUrl, ...overrides }));
+            await connectOnce(buildStompConfig(makeDeps({ wsUrl, ...overrides })));
+        }
+
+        /** What STOMP does for the first connect and for every reconnect. */
+        async function connectOnce(cfg: ReturnType<typeof buildStompConfig>): Promise<void> {
+            await cfg.beforeConnect?.();
             const ws = cfg.webSocketFactory!() as { on(event: string, cb: () => void): void };
             await new Promise<void>(resolve => ws.on('close', resolve));
         }
+
+        test('every attempt uses the login of that moment', async () => {
+            let auth = { headers: { Cookie: 'jwt=old' }, revision: 1 };
+            const refused: number[] = [];
+            const cfg = buildStompConfig(makeDeps({ wsUrl, auth, readAuth: async () => auth, onUnauthorized: revision => { refused.push(revision); } }));
+
+            await connectOnce(cfg);
+            assert.strictEqual(seenHeaders?.['cookie'], 'jwt=old');
+
+            auth = { headers: { Cookie: 'jwt=renewed' }, revision: 2 };
+            await connectOnce(cfg);
+            assert.strictEqual(seenHeaders?.['cookie'], 'jwt=renewed');
+            assert.deepStrictEqual(refused, [1, 2], 'a refusal belongs to the login that was sent');
+        });
+
+        test('a login that cannot be read does not end the reconnects', async () => {
+            await attempt({ readAuth: async () => { throw new Error('keychain unavailable'); } });
+            assert.strictEqual(seenHeaders?.['cookie'], 'jwt=abc');
+        });
 
         test('a 401 on the upgrade reports the session as ended', async () => {
             let calls = 0;

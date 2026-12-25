@@ -149,7 +149,7 @@ suite('AuthFlowHandler.checkExistingAuthentication', () => {
         await authManager.storeArtemisCredentials('jwt=stale', true);
 
         const originalFetch = global.fetch;
-        global.fetch = (async () => ({ ok: false, status: 401, text: async () => '' })) as unknown as typeof fetch;
+        global.fetch = async () => new Response('', { status: 401 });
 
         const artemisApi = new ArtemisApiService(authManager);
         const state = {

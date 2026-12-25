@@ -3,7 +3,7 @@ import { Client, StompConfig } from '@stomp/stompjs';
 
 import type { WebSocketDisplayStatus } from '@shared/messageContracts';
 
-import { AuthManager } from '@extension/services/auth';
+import { type AuthContext, AuthManager } from '@extension/services/auth';
 import { LogCategory, logger } from '@extension/services/loggingService';
 import type { WebSocketMessageHandler } from '@extension/types';
 import { resolveServerUrl } from '@extension/utils';
@@ -84,10 +84,11 @@ export class ArtemisWebsocketService {
         const { generation, promise } = begin;
         try {
             await this._teardownExistingClient();
-            const { authHeaders, authRevision, wsUrl } = await this._prepareConnectionContext();
+            const { auth, wsUrl } = await this._prepareConnectionContext();
             this._client = this._createClient(buildStompConfig({
                 generation,
-                authHeaders,
+                auth,
+                readAuth: () => this._readAuthFor(wsUrl),
                 wsUrl,
                 currentGeneration: () => this._lifecycle.generation,
                 onConnected: () => this._onStompConnected(),
@@ -95,7 +96,7 @@ export class ArtemisWebsocketService {
                 onWebSocketError: (msg) => this._onStompError(msg),
                 onDisconnected: () => this._onStompDisconnected(),
                 onWebSocketBeforeOpen: () => this._lifecycle.recordWebSocketReopened(),
-                onUnauthorized: () => { void this._onHandshakeUnauthorized(authRevision); },
+                onUnauthorized: (revision) => { void this._onHandshakeUnauthorized(revision); },
                 log: (m) => this._log(m),
             }));
             // Note: NO attachClient() here. The registry attaches only inside
@@ -272,17 +273,17 @@ export class ArtemisWebsocketService {
         this._client = undefined;
     }
 
-    private async _prepareConnectionContext(): Promise<{ authHeaders: Record<string, string>; authRevision: number; wsUrl: string }> {
+    private async _prepareConnectionContext(): Promise<{ auth: AuthContext; wsUrl: string }> {
         const serverUrl = resolveServerUrl();
         this._log(`Connecting to Artemis WebSocket (attempt ${this._lifecycle.reconnectAttempts + 1}/${MAX_CONNECTION_ATTEMPTS})...`);
 
-        const { headers: authHeaders, revision: authRevision } = await this._authManager.getAuthContext();
-        if (Object.keys(authHeaders).length === 0) {
+        const auth = await this._authManager.getAuthContext();
+        if (Object.keys(auth.headers).length === 0) {
             const errorMsg = 'No authentication cookie available. Please log in first.';
             this._log(`⚠️ ${errorMsg}`);
             throw new Error(errorMsg);
         }
-        if (!extractJwtFromHeaders(authHeaders)) {
+        if (!extractJwtFromHeaders(auth.headers)) {
             const errorMsg = 'Failed to extract JWT token from auth headers';
             this._log(`⚠️ ${errorMsg}`);
             throw new Error(errorMsg);
@@ -290,7 +291,21 @@ export class ArtemisWebsocketService {
 
         const wsUrl = buildWebSocketUrl(serverUrl);
         this._log(`Connecting to ${wsUrl}`);
-        return { authHeaders, authRevision, wsUrl };
+        return { auth, wsUrl };
+    }
+
+    /**
+     * The login for the next attempt to connect to `wsUrl`. STOMP keeps trying the server that it was started
+     * for, but the stored login belongs to the configured one. After a change of that setting, the connection
+     * ends here, so that the login of one server is never sent to another.
+     */
+    private async _readAuthFor(wsUrl: string): Promise<AuthContext> {
+        const auth = await this._authManager.getAuthContext();
+        if (buildWebSocketUrl(resolveServerUrl()) !== wsUrl) {
+            await this.disconnect();
+            throw new Error('the Artemis server has changed');
+        }
+        return auth;
     }
 
     private _generateSecureSessionId(): string {
