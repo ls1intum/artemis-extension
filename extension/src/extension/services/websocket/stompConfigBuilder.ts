@@ -72,7 +72,7 @@ export function buildStompConfig(deps: BuildStompConfigDeps): StompConfig {
                 auth = await deps.readAuth();
             } catch (err) {
                 // A rejection here would end the reconnects for good.
-                log(`Could not read the login, using the one of the last attempt: ${err}`);
+                log(`Keeping the login of the last attempt: ${err}`);
             }
         },
 

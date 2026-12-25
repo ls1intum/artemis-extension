@@ -660,6 +660,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			// server's token and ask the NEW server who it belongs to. A server
 			// change never intends to preserve authentication, so it publishes
 			// anonymous and lets the login flow resolve the principal afterwards.
+			const wasSignedIn = sessionIdentity.state.kind !== 'anonymous';
 			sessionIdentity.beginResolving(serverKey);
 			let revision: number | undefined;
 			try {
@@ -673,7 +674,12 @@ export async function activate(context: vscode.ExtensionContext) {
 				// temporary delete for "there is no credential".
 				const { headers } = await authManager.getAuthContext();
 				if (Object.keys(headers).length === 0) {
-					sessionIdentity.setAnonymous(serverKey);
+					// All windows share a remembered login, so another one may have cleared it already. This
+					// one is then still connected to the previous server and shows its courses.
+					await updateAuthContext(false);
+					if (wasSignedIn) {
+						artemisWebviewProvider.showLogin();
+					}
 					return;
 				}
 

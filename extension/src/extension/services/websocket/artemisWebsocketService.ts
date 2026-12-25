@@ -88,7 +88,7 @@ export class ArtemisWebsocketService {
             this._client = this._createClient(buildStompConfig({
                 generation,
                 auth,
-                readAuth: () => this._authManager.getAuthContext(),
+                readAuth: () => this._readAuthFor(wsUrl),
                 wsUrl,
                 currentGeneration: () => this._lifecycle.generation,
                 onConnected: () => this._onStompConnected(),
@@ -292,6 +292,20 @@ export class ArtemisWebsocketService {
         const wsUrl = buildWebSocketUrl(serverUrl);
         this._log(`Connecting to ${wsUrl}`);
         return { auth, wsUrl };
+    }
+
+    /**
+     * The login for the next attempt to connect to `wsUrl`. STOMP keeps trying the server that it was started
+     * for, but the stored login belongs to the configured one. After a change of that setting, the connection
+     * ends here, so that the login of one server is never sent to another.
+     */
+    private async _readAuthFor(wsUrl: string): Promise<AuthContext> {
+        const auth = await this._authManager.getAuthContext();
+        if (buildWebSocketUrl(resolveServerUrl()) !== wsUrl) {
+            await this.disconnect();
+            throw new Error('the Artemis server has changed');
+        }
+        return auth;
     }
 
     private _generateSecureSessionId(): string {
