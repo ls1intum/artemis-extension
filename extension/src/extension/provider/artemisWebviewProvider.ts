@@ -423,6 +423,11 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
         this._serverVersionNotifier.check(resolveServerUrl());
     }
 
+    /** Shows the update view if the server needs a newer extension. Returns whether it does. */
+    public revealRequiredUpdate(): boolean {
+        return this._extensionUpdateGate.reveal();
+    }
+
     // ── Lifecycle ──────────────────────────────────────────────────────
 
     public dispose(): void {
@@ -451,7 +456,15 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
     ) {
         this._drainViewDisposables();
         this._view = webviewView;
+        // VS Code closes the view while an update is required, and a closed view throws on every access.
+        this._viewDisposables.push(webviewView.onDidDispose(() => {
+            if (this._view === webviewView) {
+                this._view = undefined;
+            }
+        }));
         this._updateViewDescription();
+        // Before the sign-in, because a newer server may no longer accept the one of this version.
+        this.checkServerVersion();
 
         this._resetReadyState();
         this._bannerNeedsReplay = true;

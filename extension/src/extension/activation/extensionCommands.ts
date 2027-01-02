@@ -12,22 +12,28 @@ import { extractErrorMessage, normalizeRelativePath, resolveServerUrl, VSCODE_CO
 
 import { parseWalkthroughStep, type WalkthroughNavigator } from './onboarding';
 
-function registerLoginCommand(walkthrough: WalkthroughNavigator): vscode.Disposable {
+function registerLoginCommand(walkthrough: WalkthroughNavigator, artemisWebviewProvider: ArtemisWebviewProvider): vscode.Disposable {
     return vscode.commands.registerCommand('artemis.login', async (arg?: unknown) => {
         if (parseWalkthroughStep(arg) === 'signIn' && !(await walkthrough.signInRequested())) {
+            return;
+        }
+        if (artemisWebviewProvider.revealRequiredUpdate()) {
             return;
         }
         await vscode.commands.executeCommand('artemis.loginView.focus');
     });
 }
 
-function registerOpenIrisChatCommand(walkthrough: WalkthroughNavigator): vscode.Disposable {
+function registerOpenIrisChatCommand(walkthrough: WalkthroughNavigator, artemisWebviewProvider: ArtemisWebviewProvider): vscode.Disposable {
     return vscode.commands.registerCommand('artemis.openIrisChat', async (arg?: unknown) => {
         const step = parseWalkthroughStep(arg);
         // Before the focus: selecting a walkthrough step focuses that step, and the chat
         // is what the student asked for.
         if (step !== undefined) {
             await walkthrough.stepDone(step);
+        }
+        if (artemisWebviewProvider.revealRequiredUpdate()) {
+            return;
         }
         await vscode.commands.executeCommand('iris.chatView.focus');
     });
@@ -758,8 +764,8 @@ interface CommandDeps {
 
 export function registerAllCommands(deps: CommandDeps): vscode.Disposable {
     return vscode.Disposable.from(
-        registerLoginCommand(deps.walkthrough),
-        registerOpenIrisChatCommand(deps.walkthrough),
+        registerLoginCommand(deps.walkthrough, deps.artemisWebviewProvider),
+        registerOpenIrisChatCommand(deps.walkthrough, deps.artemisWebviewProvider),
         registerLogoutCommand(deps.authManager, deps.artemisApiService, deps.updateAuthContext, deps.artemisWebviewProvider, deps.authCancellation),
         registerReloadIrisChatCommand(deps.chatWebviewProvider),
         registerIrisHealthCheckCommand(deps.authManager, deps.artemisApiService, deps.chatWebviewProvider),

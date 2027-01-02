@@ -27,6 +27,8 @@ export class ExtensionUpdateGate implements vscode.Disposable {
             getChildren: () => [],
             getTreeItem: () => new vscode.TreeItem(''),
         });
+        // VS Code keeps the key when only the extensions are restarted, which is how an update is finished.
+        this.refresh();
     }
 
     public require(serverUrl: string): void {
@@ -36,26 +38,43 @@ export class ExtensionUpdateGate implements vscode.Disposable {
         }
         this._blockedServers.add(serverUrl);
         this.refresh();
+        if (this._isBlocked()) {
+            // Also as a message: the sidebar may be closed, and the Iris chat disappears without a word.
+            void this._offerUpdate(`${serverUrl} needs a newer version of the Artemis extension.`);
+        }
     }
 
     public async recommend(serverUrl: string): Promise<void> {
         if (getTheiaEnvironment().isTheia) {
             return;
         }
-        const update = 'Show Update';
-        const choice = await vscode.window.showInformationMessage(
-            `${serverUrl} recommends a newer version of the Artemis extension.`,
-            update,
-        );
-        if (choice === update) {
-            await vscode.commands.executeCommand('extension.open', this._extensionId);
+        await this._offerUpdate(`${serverUrl} recommends a newer version of the Artemis extension.`);
+    }
+
+    /** Shows the update view if it replaces the other views. Returns whether it does. */
+    public reveal(): boolean {
+        const blocked = this._isBlocked();
+        if (blocked) {
+            void vscode.commands.executeCommand(`${UPDATE_REQUIRED_VIEW}.focus`);
         }
+        return blocked;
     }
 
     /** Applies the state of the connected server. Call it when the server changes. */
     public refresh(): void {
+        void vscode.commands.executeCommand('setContext', UPDATE_REQUIRED_KEY, this._isBlocked());
+    }
+
+    private _isBlocked(): boolean {
         const server = normalizeServerUrl(resolveServerUrl());
-        void vscode.commands.executeCommand('setContext', UPDATE_REQUIRED_KEY, server !== null && this._blockedServers.has(server));
+        return server !== null && this._blockedServers.has(server);
+    }
+
+    private async _offerUpdate(message: string): Promise<void> {
+        const update = 'Show Update';
+        if (await vscode.window.showInformationMessage(message, update) === update) {
+            await vscode.commands.executeCommand('extension.open', this._extensionId);
+        }
     }
 
     public dispose(): void {

@@ -15,6 +15,7 @@ import { HandoverFailureStore } from '@extension/services/auth/handoverFailureSt
 import { OidcLoginService } from '@extension/services/auth/oidcLoginService';
 import { CourseAccessStorageService } from '@extension/services/courseAccessStorageService';
 import { VsCodeSensorHub } from '@extension/services/sensing';
+import { ServerVersionNotifier } from '@extension/services/serverVersionNotifier';
 import { StruggleCoordinator } from '@extension/services/struggle/struggleCoordinator';
 import { createProviderRegistry } from '@extension/services/ui/providerRegistry';
 import { ArtemisWebsocketService } from '@extension/services/websocket';
@@ -117,6 +118,13 @@ class ControllableWebviewView implements vscode.WebviewView {
         this._visibilityEmitter.fire();
     }
 
+    simulateDispose(): void {
+        const closed = () => { throw new Error('Webview is disposed'); };
+        Object.defineProperty(this.webview, 'html', { get: closed, set: closed });
+        Object.defineProperty(this, 'description', { get: closed, set: closed });
+        this._disposeEmitter.fire();
+    }
+
     simulateShow(): void {
         this.visible = true;
         this._visibilityEmitter.fire();
@@ -135,6 +143,7 @@ suite('ArtemisWebviewProvider Test Suite', () => {
         // Stub command registration so the services constructed in this suite do not
         // collide on the global command registry across test-scoped instances.
         suiteSandbox = sinon.createSandbox();
+        suiteSandbox.stub(ServerVersionNotifier.prototype, 'check');
         suiteSandbox.stub(vscode.commands, 'registerCommand').returns(new vscode.Disposable(() => { /* noop */ }));
 
         mockContext = new MockExtensionContext();
@@ -231,6 +240,7 @@ suite('Panel hide/show state persistence', () => {
 
     setup(async () => {
         sandbox = sinon.createSandbox();
+        sandbox.stub(ServerVersionNotifier.prototype, 'check');
         sandbox.stub(vscode.commands, 'registerCommand').returns(new vscode.Disposable(() => { /* noop */ }));
 
         mockContext = new MockExtensionContext();
@@ -460,10 +470,12 @@ suite('The view header names the Artemis server', () => {
     let mockContext: MockExtensionContext;
     let view: ControllableWebviewView;
     let sandbox: sinon.SinonSandbox;
+    let checkVersion: sinon.SinonStub;
     let fireConfigChange: ((event: vscode.ConfigurationChangeEvent) => void) | undefined;
 
     setup(async () => {
         sandbox = sinon.createSandbox();
+        checkVersion = sandbox.stub(ServerVersionNotifier.prototype, 'check');
         sandbox.stub(vscode.commands, 'registerCommand').returns(new vscode.Disposable(() => { /* noop */ }));
 
         // Captured before the provider is built, because it subscribes in its constructor.
@@ -556,6 +568,26 @@ suite('The view header names the Artemis server', () => {
         assert.strictEqual(sent[sent.length - 1].serverUrl, 'https://artemis-test2.artemis.cit.tum.de');
     });
 
+    test('the versions are checked before the sign-in, which a newer server may no longer accept', () => {
+        sinon.assert.calledOnceWithExactly(checkVersion, 'https://artemis.tum.de');
+    });
+
+    test('a closed view is not used any more', () => {
+        // VS Code closes the view when its `when` clause turns false, and every later access throws.
+        view.simulateDispose();
+        assert.doesNotThrow(() => provider.render());
+        assert.doesNotThrow(() => fireConfigChange?.({ affectsConfiguration: () => true } as unknown as vscode.ConfigurationChangeEvent));
+    });
+
+    test('closing an old view does not forget the new one', async () => {
+        const next = new ControllableWebviewView();
+        await provider.resolveWebviewView(next, {} as any, {} as any);
+        view.simulateDispose();
+        next.webview.html = '';
+        provider.render();
+        assert.notStrictEqual(next.webview.html, '');
+    });
+
     test('an unrelated setting is not mistaken for it', () => {
         sandbox.stub(vscode.workspace, 'getConfiguration').returns({
             get: () => 'https://somewhere.else',
@@ -578,6 +610,7 @@ suite('Nudge banner replay and cache-clear', () => {
 
     setup(async () => {
         sandbox = sinon.createSandbox();
+        sandbox.stub(ServerVersionNotifier.prototype, 'check');
         sandbox.stub(vscode.commands, 'registerCommand').returns(new vscode.Disposable(() => { /* noop */ }));
 
         mockContext = new MockExtensionContext();
