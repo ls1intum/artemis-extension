@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as sinon from 'sinon';
 
 import { ArtemisApiService } from '@extension/api/artemisApi';
+import type { ProblemStatementRenderRequest } from '@extension/domain/problemStatementRendering';
 import { AuthManager } from '@extension/services/auth/authManager';
 import { ApiError, MalformedResponseError } from '@extension/types';
 import { CONFIG } from '@extension/utils';
@@ -676,6 +677,79 @@ suite('Artemis API Service Test Suite', () => {
 
         await assert.rejects(apiService.getVcsAccessToken(4));
         assert.strictEqual(calls, 1);
+    });
+
+    suite('rendering a problem statement with QUERY or POST', () => {
+        const request = { markdown: '# Task' } as ProblemStatementRenderRequest;
+        const rendered = { html: '<p>Task</p>', contentHash: 'abc', rendererVersion: '1' };
+        const ok = { ok: true, status: 200, json: async () => rendered };
+        const failed = (status: number) => ({ ok: false, status, statusText: '', text: async () => '' });
+
+        /** Answers each method as given and records the methods in the order of the calls. */
+        function serverAnswering(answers: { QUERY: any; POST: any }): string[] {
+            const methods: string[] = [];
+            global.fetch = async (url: any, options: any) => {
+                assert.ok(String(url).endsWith('/api/exercise/problem-statement/render'));
+                assert.strictEqual(options.body, JSON.stringify(request));
+                methods.push(options.method);
+                return answers[options.method as 'QUERY' | 'POST'];
+            };
+            return methods;
+        }
+
+        test('sends only QUERY to a current server', async () => {
+            const methods = serverAnswering({ QUERY: ok, POST: failed(500) });
+
+            assert.deepStrictEqual(await apiService.renderProblemStatement(request), rendered);
+            await apiService.renderProblemStatement(request);
+
+            assert.deepStrictEqual(methods, ['QUERY', 'QUERY']);
+        });
+
+        // 400 is what the firewall of an older Artemis server answers.
+        for (const status of [400, 405, 501]) {
+            test(`falls back to POST after ${status} and then sends only POST`, async () => {
+                const methods = serverAnswering({ QUERY: failed(status), POST: ok });
+
+                assert.deepStrictEqual(await apiService.renderProblemStatement(request), rendered);
+                await apiService.renderProblemStatement(request);
+
+                assert.deepStrictEqual(methods, ['QUERY', 'POST', 'POST']);
+            });
+        }
+
+        test('remembers the result per server', async () => {
+            const methods = serverAnswering({ QUERY: failed(400), POST: ok });
+            const serverUrl = sinon.stub(apiService as any, 'getServerUrl').returns('https://old.example.com');
+            await apiService.renderProblemStatement(request);
+
+            serverUrl.returns('https://other.example.com');
+            await apiService.renderProblemStatement(request);
+            serverUrl.returns('https://old.example.com');
+            await apiService.renderProblemStatement(request);
+
+            assert.deepStrictEqual(methods, ['QUERY', 'POST', 'QUERY', 'POST', 'POST']);
+        });
+
+        test('does not take a server for an old one when POST fails as well', async () => {
+            serverAnswering({ QUERY: failed(400), POST: failed(400) });
+            await assert.rejects(() => apiService.renderProblemStatement(request), (err: unknown) => err instanceof ApiError && err.status === 400);
+
+            const methods = serverAnswering({ QUERY: ok, POST: failed(500) });
+            await apiService.renderProblemStatement(request);
+
+            assert.deepStrictEqual(methods, ['QUERY']);
+        });
+
+        test('does not repeat the call with POST after another error', async () => {
+            for (const status of [401, 403, 404, 429, 500]) {
+                const methods = serverAnswering({ QUERY: failed(status), POST: ok });
+
+                await assert.rejects(() => apiService.renderProblemStatement(request), (err: unknown) => err instanceof ApiError && err.status === status);
+
+                assert.deepStrictEqual(methods, ['QUERY'], `status ${status}`);
+            }
+        });
     });
 
     test('should start exercise participation', async () => {

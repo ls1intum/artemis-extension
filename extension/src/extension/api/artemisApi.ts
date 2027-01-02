@@ -9,6 +9,7 @@ import {
 } from '@extension/api/credentialEndpoints';
 import { fetchWithTimeout } from '@extension/api/fetchWithTimeout';
 import { jwtCookieOf } from '@extension/api/jwtCookie';
+import { QueryWithPostFallback } from '@extension/api/queryWithPostFallback';
 import { toApiError } from '@extension/api/responseError';
 import { isSameOrigin } from '@extension/api/sameOrigin';
 import { LoginOptionsResponse } from '@extension/domain/auth';
@@ -81,6 +82,7 @@ export class ArtemisApiService {
     private authManager: AuthManager;
     private _onAuthExpired?: () => void | Promise<void>;
     private _authExpiredFired = false;
+    private readonly queryWithPostFallback = new QueryWithPostFallback();
 
     constructor(authManager: AuthManager) {
         this.authManager = authManager;
@@ -820,12 +822,9 @@ export class ArtemisApiService {
     }
 
     async renderProblemStatement(request: ProblemStatementRenderRequest): Promise<RenderedProblemStatementDTO> {
-        const response = await this.makeRequest(
-            CONFIG.API.ENDPOINTS.RENDER_PROBLEM_STATEMENT,
-            {
-                method: 'POST',
-                body: JSON.stringify(request),
-            }
+        const response = await this.queryWithPostFallback.send(
+            this.getServerUrl(),
+            method => this.makeRequest(CONFIG.API.ENDPOINTS.RENDER_PROBLEM_STATEMENT, { method, body: JSON.stringify(request) }),
         );
         const body = await response.json() as unknown;
         if (!isRenderedProblemStatementDTO(body)) {
