@@ -470,9 +470,9 @@
     "zustand": "5.0.14"
   },
   "overrides": {
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.25",
     "stylus": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.25"
     },
     "mocha": {
       "serialize-javascript": "7.1.4"
