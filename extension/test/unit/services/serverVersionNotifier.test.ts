@@ -24,14 +24,19 @@ function jsonResponse(body: unknown, status = 200): Response {
     } as unknown as Response;
 }
 
-function makeNotifier(fetchInfo: (url: string) => Promise<Response>) {
+function makeNotifier(fetchInfo: (url: string) => Promise<Response>, extensionVersion: string | undefined = '1.5.0') {
     const warnings: string[] = [];
+    const required: string[] = [];
+    const recommended: string[] = [];
     const calls: Array<{ url: string; init: RequestInit }> = [];
     const notifier = new ServerVersionNotifier({
         fetchInfo: (url, init) => { calls.push({ url, init }); return fetchInfo(url); },
         showWarning: (message) => { warnings.push(message); },
+        extensionVersion,
+        requireExtensionUpdate: (serverUrl) => { required.push(serverUrl); },
+        recommendExtensionUpdate: (serverUrl) => { recommended.push(serverUrl); },
     });
-    return { notifier, warnings, calls };
+    return { notifier, warnings, required, recommended, calls };
 }
 
 const OLD = { activeProfiles: [], activeModuleFeatures: [], build: { version: '9.8.1' } };
@@ -92,6 +97,9 @@ suite('ServerVersionNotifier', () => {
                 return jsonResponse(OLD);
             },
             showWarning: (message) => { warnings.push(message); },
+            extensionVersion: '1.5.0',
+            requireExtensionUpdate: () => undefined,
+            recommendExtensionUpdate: () => undefined,
         });
 
         notifier.check('https://artemis.example.edu');
@@ -165,5 +173,35 @@ suite('ServerVersionNotifier', () => {
         assert.ok(calls[0].url.endsWith('/management/info'), calls[0].url);
         assert.strictEqual(calls[0].init.headers, undefined, 'no headers, and above all no Cookie or Authorization');
         assert.strictEqual(calls[0].init.method, 'GET');
+    });
+
+    suite('the extension versions of the server', () => {
+        const server = 'https://artemis.tum.de';
+        const asking = (versions: unknown) => async () => jsonResponse({ ...CURRENT, compatibleVersions: { vscode: versions, ios: { min: '9.0.0' } } });
+
+        async function check(versions: unknown, extensionVersion?: string) {
+            const made = makeNotifier(asking(versions), extensionVersion);
+            made.notifier.check(server);
+            await settle();
+            return { required: made.required, recommended: made.recommended };
+        }
+
+        test('an extension below the minimum has to be updated', async () => {
+            assert.deepStrictEqual(await check({ min: '1.6.0', recommended: '1.7.0' }), { required: [server], recommended: [] });
+        });
+
+        test('an extension between the minimum and the recommended version gets a hint', async () => {
+            assert.deepStrictEqual(await check({ min: '1.5.0', recommended: '1.5.1' }), { required: [], recommended: [server] });
+        });
+
+        test('a new enough extension hears nothing', async () => {
+            assert.deepStrictEqual(await check({ min: '1.4.9', recommended: '1.5.0' }), { required: [], recommended: [] });
+        });
+
+        test('a server without the entry and unreadable values never block', async () => {
+            for (const versions of [undefined, null, 'x', {}, { min: 2 }, { min: '', recommended: 'latest' }]) {
+                assert.deepStrictEqual(await check(versions), { required: [], recommended: [] }, JSON.stringify(versions));
+            }
+        });
     });
 });

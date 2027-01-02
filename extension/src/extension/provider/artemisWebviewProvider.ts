@@ -23,6 +23,7 @@ import { AuthCancellationService, AuthFlowHandler, AuthManager, OidcLoginService
 import type { HandoverFailureStore } from '@extension/services/auth/handoverFailureStore';
 import type { CourseAccessScope, CourseAccessStorageService } from '@extension/services/courseAccessStorageService';
 import type { CourseCatalog } from '@extension/services/courseCatalog';
+import { ExtensionUpdateGate } from '@extension/services/extensionUpdateGate';
 import { LogCategory, logger } from '@extension/services/loggingService';
 import { ProactivePreferenceService } from '@extension/services/proactivePreferenceService';
 import { ProblemStatementRenderService } from '@extension/services/problemStatementRenderService';
@@ -98,12 +99,8 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
     private readonly _liveEngineFeed: ILiveEngineFeed;
     private readonly _renderService: ProblemStatementRenderService;
     private readonly _ssrCoordinator: WebviewSSRCoordinator;
-    private readonly _serverVersionNotifier = new ServerVersionNotifier({
-        // `init` comes from the notifier, which is where the "no credentials"
-        // decision is made and tested. Do not add headers here.
-        fetchInfo: (url, init) => fetchWithTimeout(url, init, 8000),
-        showWarning: (message) => { void vscode.window.showWarningMessage(message); },
-    });
+    private readonly _extensionUpdateGate: ExtensionUpdateGate;
+    private readonly _serverVersionNotifier: ServerVersionNotifier;
 
     private readonly _navigationFacade: WebviewNavigationFacade;
 
@@ -162,6 +159,18 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
         this._disposables.push(this._broadcaster, this._broadcaster.addSink(this._sidebarSender));
         this._extensionUri = deps.extensionUri;
         this._extensionContext = deps.extensionContext;
+        const extensionUpdateGate = new ExtensionUpdateGate(deps.extensionContext.extension.id);
+        this._extensionUpdateGate = extensionUpdateGate;
+        this._disposables.push(extensionUpdateGate);
+        this._serverVersionNotifier = new ServerVersionNotifier({
+            // `init` comes from the notifier, which is where the "no credentials"
+            // decision is made and tested. Do not add headers here.
+            fetchInfo: (url, init) => fetchWithTimeout(url, init, 8000),
+            showWarning: (message) => { void vscode.window.showWarningMessage(message); },
+            extensionVersion: (deps.extensionContext.extension.packageJSON as { version?: string } | undefined)?.version,
+            requireExtensionUpdate: (serverUrl) => extensionUpdateGate.require(serverUrl),
+            recommendExtensionUpdate: (serverUrl) => void extensionUpdateGate.recommend(serverUrl),
+        });
         this._authManager = deps.authManager;
         this._artemisApi = deps.artemisApi;
         this._oidcLoginService = deps.oidcLoginService;
@@ -243,6 +252,7 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
             // switching servers from its own server line would otherwise leave it naming the old one.
             vscode.workspace.onDidChangeConfiguration(event => {
                 if (event.affectsConfiguration(`${VSCODE_CONFIG.ARTEMIS_SECTION}.${VSCODE_CONFIG.SERVER_URL_KEY}`)) {
+                    this._extensionUpdateGate.refresh();
                     this._updateViewDescription();
                     this._broadcaster.broadcast({ type: ExtensionMsg.SetServerUrl, serverUrl: resolveServerUrl(), locked: isServerUrlLocked() });
                 }
@@ -406,6 +416,11 @@ export class ArtemisWebviewProvider extends BaseWebviewProvider implements vscod
     /** The single remembered proactive on/off preference; read by the engine's `isStudentProactiveOn` dep. */
     public get proactivePreference(): ProactivePreferenceService {
         return this._proactivePreference;
+    }
+
+    /** Compares the versions of the connected server and this extension, once per server. */
+    public checkServerVersion(): void {
+        this._serverVersionNotifier.check(resolveServerUrl());
     }
 
     // ── Lifecycle ──────────────────────────────────────────────────────
