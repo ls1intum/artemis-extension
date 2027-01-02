@@ -11,6 +11,15 @@ export interface ProfileInfo {
     readonly inProduction?: boolean;
     readonly openApiEnabled?: boolean;
     readonly saml2?: Saml2Config;
+    /** The extension versions this server asks for. Absent on a server older than 10.11. */
+    readonly extensionVersions?: ExtensionVersions;
+}
+
+export interface ExtensionVersions {
+    /** Older extensions do not work with the server. */
+    readonly min?: string;
+    /** Older extensions still work, but should be updated. */
+    readonly recommended?: string;
 }
 
 export interface Saml2Config {
@@ -34,6 +43,22 @@ export function parseProfileInfo(data: unknown): ProfileInfo {
         inProduction: typeof d.inProduction === 'boolean' ? d.inProduction : undefined,
         openApiEnabled: typeof d.openApiEnabled === 'boolean' ? d.openApiEnabled : undefined,
         saml2: readSaml2(d.saml2),
+        extensionVersions: readExtensionVersions(d.compatibleVersions),
+    };
+}
+
+function readExtensionVersions(compatibleVersions: unknown): ExtensionVersions | undefined {
+    if (!compatibleVersions || typeof compatibleVersions !== 'object') {
+        return undefined;
+    }
+    const vscode = (compatibleVersions as Record<string, unknown>).vscode;
+    if (!vscode || typeof vscode !== 'object') {
+        return undefined;
+    }
+    const v = vscode as Record<string, unknown>;
+    return {
+        min: typeof v.min === 'string' ? v.min : undefined,
+        recommended: typeof v.recommended === 'string' ? v.recommended : undefined,
     };
 }
 

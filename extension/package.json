@@ -174,7 +174,14 @@
           "type": "webview",
           "id": "artemis.loginView",
           "name": "Artemis",
-          "icon": "media/artemis-logo.png"
+          "icon": "media/artemis-logo.png",
+          "when": "!iris:updateRequired"
+        },
+        {
+          "id": "artemis.updateRequiredView",
+          "name": "Update Required",
+          "icon": "media/artemis-logo.png",
+          "when": "iris:updateRequired"
         }
       ],
       "iris-chat": [
@@ -183,10 +190,16 @@
           "id": "iris.chatView",
           "name": "Chat",
           "icon": "media/iris-monochrome.png",
-          "when": "iris:authenticated == true"
+          "when": "iris:authenticated == true && !iris:updateRequired"
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "artemis.updateRequiredView",
+        "contents": "Your Artemis server needs a newer version of this extension.\n[Update the Extension](command:extension.open?%5B%22aet-tum.iris-thaumantias%22%5D)\nAfter the update, restart the extensions.\nYou can also use a different server.\n[Change Server](command:artemis.setServerUrl)"
+      }
+    ],
     "configuration": {
       "title": "Artemis",
       "properties": {

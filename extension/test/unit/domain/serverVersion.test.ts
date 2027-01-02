@@ -13,7 +13,7 @@
 
 import * as assert from 'assert';
 
-import { isSupportedVersion, MIN_ARTEMIS_VERSION } from '@extension/domain';
+import { isSupportedVersion, isVersionAtLeast, MIN_ARTEMIS_VERSION } from '@extension/domain';
 
 suite('isSupportedVersion', () => {
     test('the minimum itself is supported, so the constant and the comparator cannot drift apart', () => {
@@ -48,4 +48,19 @@ suite('isSupportedVersion', () => {
             assert.strictEqual(isSupportedVersion(version), true);
         });
     }
+});
+
+suite('isVersionAtLeast', () => {
+    test('compares numbers, not text', () => {
+        assert.strictEqual(isVersionAtLeast('1.10.0', '1.9.0'), true);
+        assert.strictEqual(isVersionAtLeast('1.9.0', '1.10.0'), false);
+        assert.strictEqual(isVersionAtLeast('1.5', '1.5.0'), true);
+        assert.strictEqual(isVersionAtLeast('1.4.0', '1.4.1'), false);
+    });
+
+    test('a version or minimum that cannot be read never counts as too old', () => {
+        assert.strictEqual(isVersionAtLeast(undefined, '1.5.0'), true);
+        assert.strictEqual(isVersionAtLeast('1.4.0', undefined), true);
+        assert.strictEqual(isVersionAtLeast('1.4.0', 'latest'), true);
+    });
 });

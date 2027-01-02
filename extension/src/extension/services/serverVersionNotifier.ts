@@ -1,4 +1,4 @@
-import { isSupportedVersion, MIN_ARTEMIS_VERSION, parseProfileInfo } from '@extension/domain';
+import { isSupportedVersion, isVersionAtLeast, MIN_ARTEMIS_VERSION, parseProfileInfo } from '@extension/domain';
 import { LogCategory, logger } from '@extension/services/loggingService';
 import { normalizeServerUrl } from '@extension/services/session/identityKeys';
 import { CONFIG } from '@extension/utils';
@@ -16,10 +16,17 @@ export interface ServerVersionNotifierDeps {
      */
     fetchInfo(url: string, init: RequestInit): Promise<Response>;
     showWarning(message: string): void;
+    /** The version of this extension, e.g. "1.4.0". */
+    extensionVersion: string | undefined;
+    /** This extension is older than the minimum the server asks for. */
+    requireExtensionUpdate(serverUrl: string): void;
+    /** This extension still works, but the server recommends a newer one. */
+    recommendExtensionUpdate(serverUrl: string): void;
 }
 
 /**
- * Tells the user once when their Artemis is too old for this extension.
+ * Tells the user once when their Artemis is too old for this extension, or this
+ * extension too old for their Artemis.
  *
  * The unit is one normalized server URL per extension-host session, so switching
  * `artemis.serverUrl` and signing in elsewhere is checked again while repeated
@@ -69,6 +76,13 @@ export class ServerVersionNotifier {
         }
 
         const info = parseProfileInfo(await response.json());
+
+        if (!isVersionAtLeast(this._deps.extensionVersion, info.extensionVersions?.min)) {
+            this._deps.requireExtensionUpdate(serverUrl);
+        } else if (!isVersionAtLeast(this._deps.extensionVersion, info.extensionVersions?.recommended)) {
+            this._deps.recommendExtensionUpdate(serverUrl);
+        }
+
         if (isSupportedVersion(info.serverVersion)) {
             return;
         }

@@ -4,6 +4,10 @@ All notable changes to the Artemis VS Code extension will be documented in this 
 
 ## [Unreleased]
 
+### Added
+
+- **The extension tells you when it is too old for your Artemis server.** From Artemis 10.11 on, a server can name the oldest version that works with it. If yours is older, the sidebar shows an update button instead of failing in different places. You can still switch to another server. If the server only recommends a newer version, you see a message once after VS Code starts.
+
 ### Fixed
 
 - **Signing out ends your session on the Artemis server.** The extension now sends your login with the logout request, so a server that keeps sessions can end the right one. Changing the Artemis server URL does the same for the session on the previous server. Signing out still works when the server cannot be reached.
